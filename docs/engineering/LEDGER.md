@@ -58,6 +58,14 @@ RFC 6962 consistency proofs for the 7-leaf example (`PROOF(3)=[c,d,g,l]`, `PROOF
 
 `crates/vvp-crypto-wasm` release-builds for `wasm32-unknown-unknown`. `wasm-bindgen` 0.2.100 wrote Node and web packages under `pkg/`, which is gitignored. `node-qualify.mts` passed: the ballot-bit fixture hash matched, a 31-byte buffer threw, encryption matched the TypeScript reference, and TypeScript `verifyBit` accepted the WASM proof. `browser-qualify.mjs` passed on Chromium at 1280×800 and 390×844: the fetched module began with `0061736d`, `profile` and `hash_to_scalar_hex` were exports, and a missing module stayed a failure without publishing the fixture. The platform voting workspace loaded the same module. A Chromium cast of "Vote Ada" was accepted by the host. Bit ciphertexts and bit proofs in that cast came from Rust/WASM using `crypto.getRandomValues`. The exactly-one sum proof is still the TypeScript reference, because the Rust crate does not implement it. Randomness is not drawn inside the Rust crate.
 
+## 2026-12-02 — signed acceptance, published at close
+
+`packages/host` `npm test` and `npm run test:pg` passed after the cast path changed. A secret-ballot cast now writes the nullifier, the canonical ballot bytes, and the `vvp-accept-v1` signature in one transaction. The signature does not contain the choice. The public Merkle log stays empty during casting. Close publishes the staged ballots ordered by credential public key, which is already inside the ballot, so the order does not add an identifier. No cast timestamp is written to the public log. `qualify.ts` checked that all three acceptances are included and that dropping one published leaf is detected.
+
+Chromium, against the restarted host on port 8787, cast one WASM ballot. During casting the election reported `numBallots: 1` and `boardRoot: null`. After close the board size was 1 and the root was 64 hex characters. The on-screen acceptance hash did not include the choice.
+
+The PostgreSQL adapter stores its signature in the same transaction as well. The host election path still uses SQLite. `GET /api/elections/:id/acceptance/:hash` returns only the signature for a hash the caller already has.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

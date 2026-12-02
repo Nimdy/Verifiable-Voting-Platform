@@ -283,7 +283,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused."
+      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close."
     },
     {
       "number": 36,
