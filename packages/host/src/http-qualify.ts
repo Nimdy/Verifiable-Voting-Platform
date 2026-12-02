@@ -114,6 +114,9 @@ try {
     check(`cast ${i} accepted without a choice field`, () => {
       assert.equal(cast.status, 200, JSON.stringify(cast.json));
       assert.equal('choice' in body, false);
+      assert.equal('choice' in (cast.json as object), false);
+      const acceptance = (cast.json as { acceptance?: { hash?: string } }).acceptance;
+      assert.match(acceptance?.hash ?? '', /^[0-9a-f]{64}$/);
     });
   }
   const dup = await call('POST', `/api/elections/${id}/cast`, castBody(pub, creds[0]!, 1));

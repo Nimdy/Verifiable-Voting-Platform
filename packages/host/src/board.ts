@@ -172,11 +172,37 @@ export class DurableBoard {
     this.db.close();
   }
 
-  /** Signed promise that a ballot hash will be in the public log. Not a proof of the plaintext. */
+  private tableExists(name: string): boolean {
+    const row = this.db.prepare(`SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { x: number } | undefined;
+    return !!row;
+  }
+
+  stagedCount(): number {
+    if (!this.tableExists('staged')) return 0;
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM staged').get() as { n: number };
+    return Number(row.n);
+  }
+
+  /** The signature stored with the staged row. It does not reveal the plaintext. */
+  acceptance(hash: string): { hash: string; sigHex: string; signerPubHex: string } | null {
+    if (!/^[0-9a-f]{64}$/.test(hash) || !this.tableExists('staged')) return null;
+    const row = this.db.prepare('SELECT hash, sig_hex AS sigHex, signer_pub AS signerPubHex FROM staged WHERE hash = ?').get(hash) as
+      { hash: string; sigHex: string; signerPubHex: string } | undefined;
+    return row ?? null;
+  }
+
+  /**
+   * Signed promise that a ballot hash will be in the public log.
+   * The signature is written in the same transaction as the nullifier.
+   * The acceptance does not reveal the plaintext.
+   */
   accept(nullifier: string, sortKey: string, payload: Uint8Array): { hash: string; sigHex: string; signerPubHex: string } {
     if (this.frozen) throw new Error('board is frozen');
     if (!/^[0-9a-f]{64}$/.test(nullifier)) throw new Error('nullifier must be 32-byte hex');
     const hash = bytesToHex(sha256(payload));
+    const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
+    const sigHex = bytesToHex(ed25519.sign(msg, this.signerSecret));
+    const signerPubHex = bytesToHex(this.signerPub);
     this.db.exec('BEGIN');
     try {
       this.db.exec(`
@@ -184,19 +210,21 @@ export class DurableBoard {
         CREATE TABLE IF NOT EXISTS staged (
           hash TEXT PRIMARY KEY,
           sort_key TEXT NOT NULL,
-          payload BLOB NOT NULL
+          payload BLOB NOT NULL,
+          sig_hex TEXT NOT NULL,
+          signer_pub TEXT NOT NULL
         );
       `);
       this.db.prepare('INSERT INTO nullifiers (id) VALUES (?)').run(nullifier);
-      this.db.prepare('INSERT INTO staged (hash, sort_key, payload) VALUES (?, ?, ?)').run(hash, sortKey, payload);
+      this.db.prepare('INSERT INTO staged (hash, sort_key, payload, sig_hex, signer_pub) VALUES (?, ?, ?, ?, ?)').run(
+        hash, sortKey, payload, sigHex, signerPubHex,
+      );
       this.db.exec('COMMIT');
     } catch (err) {
       this.db.exec('ROLLBACK');
       throw err instanceof Error && /UNIQUE/i.test(err.message) ? new Error('duplicate nullifier') : err;
     }
-    const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
-    const sig = ed25519.sign(msg, this.signerSecret);
-    return { hash, sigHex: bytesToHex(sig), signerPubHex: bytesToHex(this.signerPub) };
+    return { hash, sigHex, signerPubHex };
   }
 
   static verifyAcceptance(hash: string, sigHex: string, signerPubHex: string): boolean {
@@ -208,6 +236,7 @@ export class DurableBoard {
   publishStaged(): number {
     if (this.frozen) throw new Error('board is frozen');
     if (this.size() !== 0) throw new Error('public log already has entries');
+    if (!this.tableExists('staged')) return 0;
     const rows = this.db.prepare('SELECT payload FROM staged ORDER BY sort_key, hash').all() as { payload: Uint8Array }[];
     for (const row of rows) {
       const payload = row.payload instanceof Uint8Array ? row.payload : new Uint8Array(row.payload);

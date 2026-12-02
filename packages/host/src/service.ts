@@ -188,8 +188,8 @@ export class ElectionHost {
   public(id: string): PublicElection {
     const board = this.openBoard(id);
     const phase = board.getMeta('phase') as Phase;
-    const pending = JSON.parse(board.getMeta('pending') ?? '[]') as unknown[];
     const size = board.size();
+    const staged = board.stagedCount();
     const out: PublicElection = {
       id,
       contest: board.getMeta('contest')!,
@@ -202,7 +202,7 @@ export class ElectionHost {
       nextPhase: nextPhase(phase),
       boardRoot: size ? board.root() : null,
       frozen: board.frozen,
-      numBallots: size + pending.length,
+      numBallots: size > 0 ? size : staged,
       publicKey: board.getMeta('publicKey')!,
       softwareIndependent: false,
       disclaimer: DISCLAIMER,
@@ -238,19 +238,21 @@ export class ElectionHost {
     return this.public(id);
   }
 
-  /** Publish accepted ballots sorted by credential so arrival order is not the public order. */
+  /**
+   * Publish accepted ballots in credential order. The sort key was fixed at
+   * acceptance, so arrival time is not the public position. The credential is
+   * already inside the ballot, so the ordering does not add a new identifier.
+   */
   private flushPending(board: DurableBoard): void {
-    const pending = JSON.parse(board.getMeta('pending') ?? '[]') as StoredBallot[];
     if (board.size() > 0) throw new Error('board already has entries');
-    const ctx = electionContext(board.getMeta('contest')!, pt(board.getMeta('publicKey')!), JSON.parse(board.getMeta('candidates')!));
-    const decoded = pending.map(selectionFrom);
-    decoded.sort((a, b) => pointToHex(a.pub).localeCompare(pointToHex(b.pub)));
-    decoded.forEach((e, i) => {
-      const payload = boardBytes(ctx, e.pub, e.sel, e.sig);
-      board.append(payload);
-      const wire = pending.find((p) => p.credentialPub === pointToHex(e.pub));
-      if (!wire) throw new Error('pending ballot missing');
-      board.setMeta(`ballot:${i}`, JSON.stringify(wire));
+    const published = board.publishStaged();
+    const items = board.payloads();
+    if (items.length !== published) throw new Error('staged publication diverged');
+    items.forEach((payload, i) => {
+      const hash = bytesToHex(sha256(payload));
+      const wire = board.getMeta(`accepted:${hash}`);
+      if (!wire) throw new Error('accepted ballot missing from the operator record');
+      board.setMeta(`ballot:${i}`, wire);
     });
     board.setMeta('pending', '[]');
   }
@@ -301,7 +303,7 @@ export class ElectionHost {
     return roll;
   }
 
-  cast(id: string, body: CastBodyIn): { seq: number; root: string; ballotId: string } {
+  cast(id: string, body: CastBodyIn): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
     const parsed = CastBody.parse(body);
     const board = this.openBoard(id);
     try {
@@ -322,12 +324,17 @@ export class ElectionHost {
       if (!verifySumEqual(pk, addCiphertexts(sel.enc), sel.sumProof, limit)) throw new Error('selection-limit proof rejected');
       const ctx = electionContext(board.getMeta('contest')!, pk, JSON.parse(board.getMeta('candidates')!));
       if (!verifySig(pub, signingBytes(ctx, sel), sig)) throw new Error('ballot signature rejected');
-      const pending = JSON.parse(board.getMeta('pending') ?? '[]') as StoredBallot[];
-      if (pending.some((b) => b.credentialPub === pubHex)) throw new Error('credential already voted');
+      const payload = boardBytes(ctx, pub, sel, sig);
       const stored: StoredBallot = { ...parsed, credentialPub: pubHex };
-      pending.push(stored);
-      board.setMeta('pending', JSON.stringify(pending));
-      return { seq: pending.length - 1, root: '', ballotId };
+      let acceptance: { hash: string; sigHex: string; signerPubHex: string };
+      try {
+        acceptance = board.accept(pubHex, pubHex, payload);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'duplicate nullifier') throw new Error('credential already voted');
+        throw err;
+      }
+      board.setMeta(`accepted:${acceptance.hash}`, JSON.stringify(stored));
+      return { ballotId, acceptance };
     } finally {
       board.close();
     }
@@ -512,6 +519,18 @@ export class ElectionHost {
     }
     const verdict = verifyTranscript(transcriptFromJSON(packed.transcriptJson));
     return { ok: verdict.ok, checks: verdict.checks, results: verdict.results };
+  }
+
+  /** Recover the signature for a hash the voter already holds. No plaintext is returned. */
+  acceptance(id: string, hash: string): { hash: string; sigHex: string; signerPubHex: string } | null {
+    const board = this.openBoard(id);
+    try {
+      const row = board.acceptance(hash);
+      if (!row || !DurableBoard.verifyAcceptance(row.hash, row.sigHex, row.signerPubHex)) return null;
+      return row;
+    } finally {
+      board.close();
+    }
   }
 
   signedRootsForTest(id: string, at: string): SignedRoot {

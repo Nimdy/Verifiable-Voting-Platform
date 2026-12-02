@@ -193,8 +193,11 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
               return;
             }
             const built = await buildCastWasm(election, cred, choice);
-            await api(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
-            setInfo(`Encrypted ballot accepted. The host did not receive the choice. Ballot id ${built.id.slice(0, 16)}…`);
+            const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+            const hash = accepted.acceptance?.hash;
+            setInfo(hash
+              ? `Encrypted ballot accepted. The host did not receive the choice. Signed acceptance ${hash.slice(0, 16)}… is evidence the ballot was accepted. It does not reveal the choice. Accepted ballots are published at close, ordered by credential.`
+              : `Encrypted ballot accepted. The host did not receive the choice. Ballot id ${built.id.slice(0, 16)}…`);
           })}>Vote {name}</button>
         ))}
       </div>

@@ -56,21 +56,29 @@ export class PgBoard {
       CREATE TABLE IF NOT EXISTS ${this.q('staged')} (
         hash TEXT PRIMARY KEY,
         sort_key TEXT NOT NULL,
-        payload BYTEA NOT NULL
+        payload BYTEA NOT NULL,
+        sig_hex TEXT NOT NULL,
+        signer_pub TEXT NOT NULL
       );
     `);
     this.ready = true;
   }
 
-  /** Insert the nullifier and the staged ballot in one transaction, then sign. */
+  /** Insert the nullifier, the staged ballot, and its signature in one transaction. */
   async accept(nullifier: string, sortKey: string, payload: Uint8Array): Promise<{ hash: string; sigHex: string; signerPubHex: string }> {
     if (!this.ready) throw new Error('board is not open');
     if (!/^[0-9a-f]{64}$/.test(nullifier)) throw new Error('nullifier must be 32-byte hex');
     const hash = bytesToHex(sha256(payload));
+    const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
+    const sigHex = bytesToHex(ed25519.sign(msg, this.signerSecret));
+    const signerPubHex = bytesToHex(this.signerPub);
     try {
       await this.db.query('BEGIN');
       await this.db.query(`INSERT INTO ${this.q('nullifiers')} (id) VALUES ($1)`, [nullifier]);
-      await this.db.query(`INSERT INTO ${this.q('staged')} (hash, sort_key, payload) VALUES ($1, $2, $3)`, [hash, sortKey, Buffer.from(payload)]);
+      await this.db.query(
+        `INSERT INTO ${this.q('staged')} (hash, sort_key, payload, sig_hex, signer_pub) VALUES ($1, $2, $3, $4, $5)`,
+        [hash, sortKey, Buffer.from(payload), sigHex, signerPubHex],
+      );
       await this.db.query('COMMIT');
     } catch (err) {
       try { await this.db.query('ROLLBACK'); } catch { /* the connection may already be dead */ }
@@ -78,9 +86,7 @@ export class PgBoard {
       if (code === '23505') throw new Error('duplicate nullifier');
       throw err;
     }
-    const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
-    const sig = ed25519.sign(msg, this.signerSecret);
-    return { hash, sigHex: bytesToHex(sig), signerPubHex: bytesToHex(this.signerPub) };
+    return { hash, sigHex, signerPubHex };
   }
 
   async publishStaged(): Promise<number> {

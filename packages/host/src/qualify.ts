@@ -9,7 +9,7 @@ import { sign } from '../../../reference/src/credentials.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
 import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
 import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
-import { merkleHash, verifyInclusion, inclusionProof, conflictingHistory } from './board.ts';
+import { acceptedButOmitted, merkleHash, verifyInclusion, inclusionProof, conflictingHistory, DurableBoard } from './board.ts';
 import { assertTransition } from './lifecycle.ts';
 import { ballotIdOf, ElectionHost, type CastBodyIn } from './service.ts';
 
@@ -99,9 +99,20 @@ check('malformed proof is rejected', () => {
   assert.throws(() => host.cast(election.id, body), /rejected/);
 });
 
-host.cast(election.id, castFor(pub, creds[0]!, 0));
-host.cast(election.id, castFor(pub, creds[1]!, 1));
-host.cast(election.id, castFor(pub, creds[2]!, 0));
+const accepted = [
+  host.cast(election.id, castFor(pub, creds[0]!, 0)),
+  host.cast(election.id, castFor(pub, creds[1]!, 1)),
+  host.cast(election.id, castFor(pub, creds[2]!, 0)),
+];
+check('acceptance is signed before the public log exists', () => {
+  const during = host.public(election.id);
+  assert.equal(during.numBallots, 3);
+  assert.equal(during.boardRoot, null);
+  for (const row of accepted) {
+    assert.match(row.acceptance.hash, /^[0-9a-f]{64}$/);
+    assert.equal(DurableBoard.verifyAcceptance(row.acceptance.hash, row.acceptance.sigHex, row.acceptance.signerPubHex), true);
+  }
+});
 
 check('duplicate credential is rejected', () => {
   assert.throws(() => host.cast(election.id, castFor(pub, creds[0]!, 1)), /already voted/);
@@ -117,6 +128,17 @@ check('close publishes a merkle root', () => {
   assert.equal(closed.phase, 'closed');
   assert.equal(closed.numBallots, 3);
   assert.ok(closed.boardRoot && closed.boardRoot.length === 64);
+});
+
+check('every signed acceptance is in the published log and a dropped leaf is detected', () => {
+  const view = host.boardView(election.id);
+  const leaves = view.entries.map((entry) => Uint8Array.from(entry.payloadHex.match(/../g)!.map((byte) => parseInt(byte, 16))));
+  for (const row of accepted) {
+    assert.equal(acceptedButOmitted(row.acceptance.hash, row.acceptance.sigHex, row.acceptance.signerPubHex, leaves), false);
+  }
+  const dropped = leaves.slice(0, -1);
+  const omitted = accepted.filter((row) => acceptedButOmitted(row.acceptance.hash, row.acceptance.sigHex, row.acceptance.signerPubHex, dropped));
+  assert.equal(omitted.length, 1);
 });
 
 const rootBefore = host.public(election.id).boardRoot;
