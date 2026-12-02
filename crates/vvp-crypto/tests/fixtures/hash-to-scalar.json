@@ -1,0 +1,9 @@
+{
+  "profile": "vvp-ristretto-1",
+  "note": "Produced by the TypeScript reference hashToScalar. The Rust crate must reproduce these scalars. This is a differential check, not a proof of security.",
+  "g": "e2f2ae0a6abc4e71a884a961c500515f58e30b6aa582dd8db6a65945e08d2d76",
+  "h": "b66dc28b63ecfbb83fa33aad8148a54f17757fce571ad6b8df258d3cfa2a777a",
+  "hashBallotBitGH": "052958b36f57fbe3f907403307abc9726590b56e9fca809df62f9f1900fa2133",
+  "hashProbeG": "084e2384e175ac2295cf3695b51aeec0ce9ef1837299a4867f72878b3d26ff52",
+  "hashDecryptionGH": "07d96b0b1ca637b2d9ebb8165f435466879fd56571d5a99d9e5c66d8b8fdeb63"
+}
