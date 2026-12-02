@@ -40,7 +40,12 @@ if (requested === 'board-starter') {
   process.exit(0);
 }
 
-if (process.env.VVP_DATABASE_URL || process.env.VVP_BOARD === 'postgres') {
+if (process.env.VVP_BOARD_URL) {
+  if (!/^[0-9a-f]{64}$/.test(process.env.VVP_BOARD_TOKEN ?? '')) throw new Error('board url without a board credential');
+  process.env.VVP_BOARD = 'postgres';
+  delete process.env.VVP_DATABASE_URL;
+  delete process.env.VVP_BOARD_FAULT;
+} else if (process.env.VVP_DATABASE_URL || process.env.VVP_BOARD === 'postgres') {
   ensureBoard(data);
   // The board child already copied the URL. The public process and the role
   // children authenticate to that board. They do not keep the database credential.

@@ -30,7 +30,16 @@ COPY verifier verifier
 RUN python3 -m venv /opt/vvp-venv && /opt/vvp-venv/bin/pip install --no-cache-dir pysodium
 
 COPY packages/host/docker-entrypoint.sh /app/packages/host/docker-entrypoint.sh
-RUN chmod 755 /app/packages/host/docker-entrypoint.sh
+RUN chmod 755 /app/packages/host/docker-entrypoint.sh \
+ && groupadd --gid 2770 vvp \
+ && useradd --uid 2001 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-board \
+ && useradd --uid 2002 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-witness \
+ && useradd --uid 2003 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-registrar \
+ && useradd --uid 2004 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-cast \
+ && useradd --uid 2005 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-coordinator \
+ && useradd --uid 2006 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-signer \
+ && useradd --uid 2007 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-trustee \
+ && useradd --uid 2008 --gid 2770 --no-create-home --shell /usr/sbin/nologin vvp-public
 
 ENV VVP_DATA=/var/lib/vvp
 ENV VVP_PORT=8787

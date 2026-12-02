@@ -11,7 +11,7 @@
 // bearers. On one machine these processes share a kernel and a user account.
 // That is a shared host, not an independent trust boundary.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -291,6 +291,18 @@ const ROLE_ACTIONS: Record<HostRole, readonly HostAction[]> = {
   cast: ['cast', 'read'],
 };
 
+async function requestPrepare(url: string, token: string, electionId: string): Promise<{ signerPubHex?: string; registrarPubHex?: string }> {
+  if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('prepare credential is malformed');
+  const response = await fetch(`${url.replace(/\/$/, '')}/api/internal/prepare`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ electionId }),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`prepare failed: ${response.status} ${text}`);
+  return JSON.parse(text) as { signerPubHex?: string; registrarPubHex?: string };
+}
+
 export class ElectionHost {
   private readonly sessions = new Map<string, LiveTrustee[]>();
   readonly role: HostRole;
@@ -320,6 +332,8 @@ export class ElectionHost {
     const id = randomBytes(8).toString('hex');
     const dir = path.join(this.dataDir, id);
     mkdirSync(dir, { recursive: true });
+    if (process.env.VVP_SHARED_VOLUME === '1') chmodSync(dir, 0o2770);
+    const remotePrepare = Boolean(process.env.VVP_CAST_PREPARE_URL && process.env.VVP_REGISTRAR_PREPARE_URL);
     const session = m.trusteeUrls
       ? await adoptRunningTrustees(dir, m.trusteeUrls, {
         secret: hexToBytes(m.coordinatorSecretHex!),
@@ -328,18 +342,32 @@ export class ElectionHost {
       : await establishTrustees(dir, m.trustees, m.threshold);
     this.sessions.set(id, session.live);
     try {
-      const started = this.role === 'coordinator' ? launchCasting(dir) : ensureCasting(dir);
+      let signerPubHex: string;
+      if (remotePrepare) {
+        const castPrep = await requestPrepare(process.env.VVP_CAST_PREPARE_URL!, process.env.VVP_CAST_PREPARE_TOKEN ?? '', id);
+        const regPrep = await requestPrepare(process.env.VVP_REGISTRAR_PREPARE_URL!, process.env.VVP_REGISTRAR_PREPARE_TOKEN ?? '', id);
+        if (typeof castPrep.signerPubHex !== 'string' || !/^[0-9a-f]{64}$/.test(castPrep.signerPubHex)) {
+          throw new Error('remote prepare did not return the signer public key');
+        }
+        if (typeof regPrep.registrarPubHex !== 'string' || !/^[0-9a-f]{64}$/.test(regPrep.registrarPubHex)) {
+          throw new Error('remote prepare did not return the registrar public key');
+        }
+        signerPubHex = castPrep.signerPubHex;
+      } else {
+        const started = this.role === 'coordinator' ? launchCasting(dir) : ensureCasting(dir);
+        if (this.role === 'coordinator') launchRegistrar(dir);
+        else ensureRegistrar(dir);
+        signerPubHex = started.signerPubHex;
+      }
       const external: ExternalSigner = {
-        signerPubHex: started.signerPubHex,
+        signerPubHex,
         sign() { throw new Error('this process cannot sign'); },
       };
-      if (this.role === 'coordinator') launchRegistrar(dir);
-      else ensureRegistrar(dir);
       const usePg = postgresBoardConfigured(this.dataDir);
       const board = usePg
         ? openRemoteBoard(this.dataDir, boardSchema(id), this.role)
         : new DurableBoard(path.join(dir, 'board.sqlite'), external);
-      if (usePg) board.setMeta('signer_pub', started.signerPubHex);
+      if (usePg) board.setMeta('signer_pub', signerPubHex);
       board.setMeta('contest', m.contest);
       board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
       board.setMeta('profile', m.profile);
@@ -361,7 +389,7 @@ export class ElectionHost {
           const leafBoard = usePg
             ? openRemoteBoard(this.dataDir, boardSchema(id, leaf.id), this.role)
             : new DurableBoard(path.join(leavesDir, `${leaf.id}.sqlite`), external);
-          if (usePg) leafBoard.setMeta('signer_pub', started.signerPubHex);
+          if (usePg) leafBoard.setMeta('signer_pub', signerPubHex);
           leafBoard.setMeta('contest', leaf.id);
           leafBoard.setMeta('title', leaf.title);
           leafBoard.setMeta('candidates', JSON.stringify(leaf.candidates));
@@ -374,12 +402,23 @@ export class ElectionHost {
     } catch (err) {
       await stopLive(session.live);
       this.sessions.delete(id);
-      stopCasting(dir);
-      stopSigner(dir);
-      stopRegistrar(dir);
+      if (!remotePrepare) {
+        stopCasting(dir);
+        stopSigner(dir);
+        stopRegistrar(dir);
+      }
       throw err;
     }
     return this.public(id);
+  }
+
+  /** Start this container's per-election helper. The caller receives a public key, not a bearer. */
+  prepareElection(electionId: string): { signerPubHex?: string; registrarPubHex?: string } {
+    const dir = this.dir(electionId);
+    if (!existsSync(dir)) throw new Error('election directory is missing');
+    if (this.role === 'cast') return { signerPubHex: launchCasting(dir).signerPubHex };
+    if (this.role === 'registrar') return { registrarPubHex: launchRegistrar(dir).registrarPubHex };
+    throw new Error('this process cannot prepare');
   }
 
   /** Stop the trustees this process started. Their sealed shares stay in their directories. */
@@ -422,8 +461,10 @@ export class ElectionHost {
   }
 
   private signerFor(id: string): ExternalSigner | undefined {
-    if (this.role !== 'casting') return undefined;
+    if (this.role !== 'casting' && this.role !== 'cast') return undefined;
     const dir = this.dir(id);
+    if (process.env.VVP_SIGNER_URL) return ensureSigner(dir);
+    if (this.role !== 'casting') return undefined;
     if (!existsSync(path.join(dir, 'signer', 'signer.key'))) return undefined;
     return ensureSigner(dir);
   }

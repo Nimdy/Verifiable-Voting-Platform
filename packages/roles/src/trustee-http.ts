@@ -291,7 +291,7 @@ export function startTrusteeHttp(dir: string, port: number): Promise<{ port: num
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, process.env.VVP_BIND ?? '127.0.0.1', () => {
       const addr = server.address();
       resolve({
         port: typeof addr === 'object' && addr ? addr.port : port,

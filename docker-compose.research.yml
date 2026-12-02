@@ -1,0 +1,19 @@
+# Optional research profile. The voting compose file does not start it.
+# The image does not contain Lean or a GPU toolchain. This process receives
+# no database URL, no board token, and no signing key.
+services:
+  research:
+    profiles: ["research"]
+    image: vvp-hardened:local
+    user: "2008:2770"
+    entrypoint: ["npx", "tsx", "src/main.ts"]
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_ROLE: public
+      VVP_DATA: /tmp/vvp-research
+      VVP_BIND: 0.0.0.0
+      VVP_PORT: "8787"
+    ports:
+      - "127.0.0.1:8810:8787"
+    restart: "no"

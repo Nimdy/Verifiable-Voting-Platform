@@ -40,8 +40,21 @@ function tokenFile(dir: string, name: Authority): string {
   return path.join(dir, `${name}.token`);
 }
 
+function configuredToken(name: Authority): string | undefined {
+  const value = process.env[`VVP_BOARD_TOKEN_${name.toUpperCase()}`];
+  if (value === undefined) return undefined;
+  if (!/^[0-9a-f]{64}$/.test(value)) throw new Error(`board ${name} token is malformed`);
+  return value;
+}
+
 function ensureToken(dir: string, name: Authority): string {
   const file = tokenFile(dir, name);
+  const configured = configuredToken(name);
+  if (configured) {
+    writeFileSync(file, `${configured}\n`, { mode: 0o600 });
+    chmodSync(file, 0o600);
+    return configured;
+  }
   if (existsSync(file)) {
     const token = readFileSync(file, 'utf8').trim();
     if (!/^[0-9a-f]{64}$/.test(token)) throw new Error(`board ${name} token is malformed`);
@@ -96,6 +109,8 @@ if (!dir) throw new Error('missing VVP_BOARD_DIR');
 const databaseUrl = process.env.VVP_DATABASE_URL ?? '';
 if (!databaseUrl) throw new Error('missing VVP_DATABASE_URL');
 mkdirSync(dir, { recursive: true });
+const configuredCount = (['admin', 'coordinator', 'cast', 'reader'] as const).filter((name) => process.env[`VVP_BOARD_TOKEN_${name.toUpperCase()}`] !== undefined).length;
+if (configuredCount !== 0 && configuredCount !== 4) throw new Error('board tokens must all be set or all be generated');
 const tokens = {
   admin: ensureToken(dir, 'admin'),
   coordinator: ensureToken(dir, 'coordinator'),
@@ -249,9 +264,12 @@ const server = createServer(async (req, res) => {
   }
 });
 
+const bind = process.env.VVP_BIND ?? '127.0.0.1';
+const requested = Number(process.env.VVP_BOARD_PORT ?? 0);
+if (!Number.isInteger(requested) || requested < 0 || requested > 65535) throw new Error('bad board port');
 await new Promise<void>((resolve, reject) => {
   server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => resolve());
+  server.listen(requested, bind, () => resolve());
 });
 const bound = server.address();
 if (!bound || typeof bound === 'string') throw new Error('board service did not bind');

@@ -46,8 +46,11 @@ const dir = path.resolve(process.env.VVP_WITNESS_DIR ?? '');
 if (!dir) throw new Error('missing VVP_WITNESS_DIR');
 mkdirSync(dir, { recursive: true });
 const tokenPath = path.join(dir, 'auth.token');
-if (!existsSync(tokenPath)) writeFileSync(tokenPath, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 });
+const preset = process.env.VVP_WITNESS_TOKEN;
+if (preset !== undefined && !/^[0-9a-f]{64}$/.test(preset)) throw new Error('witness auth token is malformed');
+if (!existsSync(tokenPath)) writeFileSync(tokenPath, `${preset ?? randomBytes(32).toString('hex')}\n`, { mode: 0o600 });
 chmodSync(tokenPath, 0o600);
+if (preset && readFileSync(tokenPath, 'utf8').trim() !== preset) throw new Error('witness auth token does not match the configured token');
 const token = readFileSync(tokenPath, 'utf8').trim();
 if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('witness auth token is malformed');
 const keyPath = path.join(dir, 'witness.key');
@@ -127,9 +130,12 @@ const server = createServer(async (req, res) => {
   }
 });
 
+const bind = process.env.VVP_BIND ?? '127.0.0.1';
+const requested = Number(process.env.VVP_PORT ?? 0);
+if (!Number.isInteger(requested) || requested < 0 || requested > 65535) throw new Error('bad witness port');
 await new Promise<void>((resolve, reject) => {
   server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => resolve());
+  server.listen(requested, bind, () => resolve());
 });
 const bound = server.address();
 if (!bound || typeof bound === 'string') throw new Error('witness did not bind');

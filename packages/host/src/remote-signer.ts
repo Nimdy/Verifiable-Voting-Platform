@@ -19,6 +19,8 @@ interface SignerProc {
   signerPubHex: string;
   token: string;
   child: ChildProcess | null;
+  remote?: boolean;
+  electionId?: string;
 }
 
 const signers = new Map<string, SignerProc>();
@@ -82,6 +84,39 @@ function readNumber(file: string): number | null {
   const value = Number(readFileSync(file, 'utf8').trim());
   if (!Number.isInteger(value) || value <= 0) return null;
   return value;
+}
+
+const POST = `
+const url = process.argv[1];
+const token = process.argv[2] ?? '';
+const body = process.argv[3] ?? '';
+const res = await fetch(url, {
+  method: 'POST',
+  headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+  body,
+});
+const text = await res.text();
+if (!res.ok) {
+  process.stderr.write(text);
+  process.exit(2);
+}
+process.stdout.write(text);
+`;
+
+function httpPost(url: string, token: string, body: string): Record<string, unknown> {
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', POST, url, token, body], { encoding: 'utf8', timeout: 20000 });
+  if (run.error) throw new Error(`board signer request failed: ${run.error.message}`);
+  if (run.status !== 0) throw new Error(`board signer request failed: ${(run.stderr || run.stdout || String(run.status)).trim()}`);
+  return JSON.parse(run.stdout) as Record<string, unknown>;
+}
+
+function cmdlineHas(pid: number, marker: string): boolean {
+  if (!existsSync('/proc')) return true;
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`).includes(marker);
+  } catch {
+    return false;
+  }
 }
 
 function httpJson(url: string, token = '', messageHex?: string): Record<string, unknown> {
@@ -175,7 +210,34 @@ function spawnSigner(electionDir: string): SignerProc {
   }
 }
 
+function openRemote(electionDir: string): SignerProc {
+  const key = electionKey(electionDir);
+  const cached = signers.get(key);
+  if (cached?.remote) return cached;
+  const electionId = path.basename(key);
+  if (!/^[a-f0-9]{16}$/.test(electionId)) throw new Error('bad election id');
+  const base = process.env.VVP_SIGNER_URL!.replace(/\/$/, '');
+  const serviceToken = process.env.VVP_SIGNER_SERVICE_TOKEN ?? '';
+  if (!/^[0-9a-f]{64}$/.test(serviceToken)) throw new Error('signer service credential is malformed');
+  const opened = httpPost(`${base}/open`, serviceToken, JSON.stringify({ electionId }));
+  const signerPubHex = opened.signerPubHex;
+  const token = opened.token;
+  if (typeof signerPubHex !== 'string' || !/^[0-9a-f]{64}$/.test(signerPubHex)) throw new Error('signer service returned no public key');
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw new Error('signer service returned no credential');
+  const copy = path.join(key, 'signer-auth.token');
+  if (!existsSync(copy)) {
+    writeFileSync(copy, `${token}\n`, { mode: 0o600 });
+    chmodSync(copy, 0o600);
+  } else if (readFileSync(copy, 'utf8').trim() !== token) {
+    throw new Error('board signer auth token does not match');
+  }
+  const proc: SignerProc = { pid: -1, port: 0, signerPubHex, token, child: null, remote: true, electionId };
+  signers.set(key, proc);
+  return proc;
+}
+
 function current(electionDir: string): SignerProc {
+  if (process.env.VVP_SIGNER_URL && process.env.VVP_SIGNER_SERVICE_TOKEN) return openRemote(electionDir);
   const key = electionKey(electionDir);
   const cached = signers.get(key);
   if (cached && !dead(cached.pid)) return cached;
@@ -189,7 +251,9 @@ function current(electionDir: string): SignerProc {
 }
 
 function requestSignature(proc: SignerProc, message: Uint8Array): Uint8Array {
-  const body = httpJson(`http://127.0.0.1:${proc.port}/sign`, proc.token, bytesToHex(message));
+  const body = proc.remote
+    ? httpPost(`${process.env.VVP_SIGNER_URL!.replace(/\/$/, '')}/sign`, proc.token, JSON.stringify({ electionId: proc.electionId, messageHex: bytesToHex(message) }))
+    : httpJson(`http://127.0.0.1:${proc.port}/sign`, proc.token, bytesToHex(message));
   const sigHex = body.sigHex;
   if (typeof sigHex !== 'string' || !/^[0-9a-f]{128}$/.test(sigHex)) throw new Error('board signer returned a bad signature');
   const sig = hexToBytes(sigHex);
@@ -214,6 +278,7 @@ export function ensureSigner(electionDir: string): ExternalSigner {
 
 export function signerPid(electionDir: string): number | null {
   const row = signers.get(electionKey(electionDir));
+  if (row?.remote) return null;
   if (row && !dead(row.pid)) return row.pid;
   const pid = readNumber(path.join(signerDirOf(electionDir), 'pid'));
   if (!pid || dead(pid)) return null;
@@ -233,11 +298,13 @@ export function stopSigner(electionDir: string): void {
   const key = electionKey(electionDir);
   const row = signers.get(key);
   signers.delete(key);
+  if (row?.remote) return;
   const signerDir = path.join(key, 'signer');
   const pid = row?.pid ?? readNumber(path.join(signerDir, 'pid'));
+  if (!pid || !cmdlineHas(pid, 'signer-main')) return;
   rmSync(path.join(signerDir, 'ready'), { force: true });
   rmSync(path.join(signerDir, 'pid'), { force: true });
-  if (!pid || dead(pid)) return;
+  if (dead(pid)) return;
   try { process.kill(pid, 'SIGTERM'); } catch { return; }
   if (!waitUntil(() => dead(pid), 2000)) {
     try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }

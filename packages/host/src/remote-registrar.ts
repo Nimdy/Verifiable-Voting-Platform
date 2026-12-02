@@ -70,6 +70,15 @@ function registrarDirOf(electionDir: string): string {
   return path.join(electionKey(electionDir), 'registrar');
 }
 
+function cmdlineHas(pid: number, marker: string): boolean {
+  if (!existsSync('/proc')) return true;
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`).includes(marker);
+  } catch {
+    return false;
+  }
+}
+
 function dead(pid: number): boolean {
   if (!existsSync('/proc')) {
     try {
@@ -315,9 +324,10 @@ export function stopRegistrar(electionDir: string): void {
   registrars.delete(key);
   const registrarDir = path.join(key, 'registrar');
   const pid = row?.pid ?? readNumber(path.join(registrarDir, 'pid'));
+  if (!pid || !cmdlineHas(pid, 'registrar-main')) return;
   rmSync(path.join(registrarDir, 'ready'), { force: true });
   rmSync(path.join(registrarDir, 'pid'), { force: true });
-  if (!pid || dead(pid)) return;
+  if (dead(pid)) return;
   try { process.kill(pid, 'SIGTERM'); } catch { return; }
   if (!waitUntil(() => dead(pid), 2000)) {
     try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }

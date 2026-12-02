@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { ElectionHost, type CastBodyIn, type HostAction } from './service.ts';
 import type { Phase } from './lifecycle.ts';
 import { handleResearch } from './research-http.ts';
@@ -72,6 +73,18 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       const parts = url.pathname.split('/').filter(Boolean);
+      if (req.method === 'POST' && url.pathname === '/api/internal/prepare') {
+        const expected = process.env.VVP_PREPARE_TOKEN ?? '';
+        if (!/^[0-9a-f]{64}$/.test(expected)) return send(res, 404, { error: 'not found' });
+        const header = req.headers.authorization ?? '';
+        const got = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+        const a = Buffer.from(got);
+        const b = Buffer.from(expected);
+        if (a.length !== b.length || !timingSafeEqual(a, b)) return send(res, 401, { error: 'unauthorized' });
+        const body = JSON.parse(await readBody(req) || '{}') as { electionId?: unknown };
+        if (typeof body.electionId !== 'string') return send(res, 400, { error: 'bad election id' });
+        return send(res, 200, host.prepareElection(body.electionId));
+      }
       if (req.method === 'GET' && url.pathname === '/api/health') {
         return send(res, 200, { ok: true, version: VERSION, service: 'vvp-host', role: host.role, ...authorityFlags() });
       }

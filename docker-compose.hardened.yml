@@ -1,0 +1,277 @@
+# Hardened lab profile. Each service has its own user, credential, and mount.
+# Postgres requires a password on local sockets and on TCP. The board role is
+# the only process with a database login. The signer key and the trustee share
+# are on volumes the other services do not mount.
+#
+# This is still one kernel. The Docker administrator can read every mount.
+# trustBoundary stays shared-host. These are not separate machines, not a
+# pilot, and not a certification. Lab database passwords below are lab values.
+# Bearer tokens are supplied by the qualify env file and are not in this file.
+# Ordinary voting does not start Lean, a GPU, or the research profile.
+
+x-image: &image
+  image: vvp-hardened:local
+  build: .
+
+services:
+  volumes-init:
+    <<: *image
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/app/packages/host/docker/init-volumes.sh"]
+    volumes:
+      - election:/var/lib/vvp
+      - signer-data:/var/lib/vvp-signer
+      - trustee-data:/var/lib/vvp-trustee
+      - witness-data:/var/lib/vvp-witness
+      - board-data:/var/lib/vvp-board
+    restart: "no"
+
+  postgres:
+    image: vvp-hardened-postgres:local
+    build:
+      context: ./packages/host/docker
+      dockerfile: Postgres.Dockerfile
+    environment:
+      POSTGRES_USER: vvp
+      POSTGRES_PASSWORD: vvp
+      POSTGRES_DB: vvp
+      VVP_BOARD_DB_PASSWORD: lab-board-only
+      VVP_READER_DB_PASSWORD: lab-reader-only
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vvp -d vvp"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  board:
+    <<: *image
+    user: "2001:2770"
+    entrypoint: ["npx", "tsx", "src/board-main.ts"]
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_BOARD_DIR: /var/lib/vvp-board
+      VVP_DATABASE_URL: postgres://vvp_board:lab-board-only@postgres:5432/vvp
+      VVP_BIND: 0.0.0.0
+      VVP_BOARD_PORT: "8091"
+      VVP_BOARD_TOKEN_ADMIN: ${VVP_BOARD_TOKEN_ADMIN}
+      VVP_BOARD_TOKEN_COORDINATOR: ${VVP_BOARD_TOKEN_COORDINATOR}
+      VVP_BOARD_TOKEN_CAST: ${VVP_BOARD_TOKEN_CAST}
+      VVP_BOARD_TOKEN_READER: ${VVP_BOARD_TOKEN_READER}
+    volumes:
+      - board-data:/var/lib/vvp-board
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8091/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  public:
+    <<: *image
+    user: "2008:2770"
+    entrypoint: ["npx", "tsx", "src/main.ts"]
+    environment: &role-env
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_ROLE: public
+      VVP_DATA: /var/lib/vvp
+      VVP_BIND: 0.0.0.0
+      VVP_PORT: "8787"
+      VVP_BOARD: postgres
+      VVP_BOARD_URL: http://board:8091
+      VVP_BOARD_TOKEN: ${VVP_BOARD_TOKEN_READER}
+      VVP_BOARD_AUTHORITY: reader
+      VVP_SHARED_VOLUME: "1"
+    ports:
+      - "127.0.0.1:8801:8787"
+    volumes:
+      - election:/var/lib/vvp
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      board:
+        condition: service_healthy
+    healthcheck: &http-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  registrar:
+    <<: *image
+    user: "2003:2770"
+    entrypoint: ["npx", "tsx", "src/main.ts"]
+    environment:
+      <<: *role-env
+      VVP_ROLE: registrar
+      VVP_PORT: "8788"
+      VVP_BOARD_TOKEN: ${VVP_BOARD_TOKEN_READER}
+      VVP_BOARD_AUTHORITY: reader
+      VVP_PREPARE_TOKEN: ${VVP_REGISTRAR_PREPARE_TOKEN}
+    ports:
+      - "127.0.0.1:8802:8788"
+    volumes:
+      - election:/var/lib/vvp
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      board:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    restart: unless-stopped
+
+  cast:
+    <<: *image
+    user: "2004:2770"
+    entrypoint: ["npx", "tsx", "src/main.ts"]
+    environment:
+      <<: *role-env
+      VVP_ROLE: cast
+      VVP_PORT: "8789"
+      VVP_BOARD_TOKEN: ${VVP_BOARD_TOKEN_CAST}
+      VVP_BOARD_AUTHORITY: cast
+      VVP_PREPARE_TOKEN: ${VVP_CAST_PREPARE_TOKEN}
+      VVP_SIGNER_URL: http://127.0.0.1:8092
+      VVP_SIGNER_SERVICE_TOKEN: ${VVP_SIGNER_SERVICE_TOKEN}
+    ports:
+      - "127.0.0.1:8803:8789"
+    volumes:
+      - election:/var/lib/vvp
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      board:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    restart: unless-stopped
+
+  coordinator:
+    <<: *image
+    user: "2005:2770"
+    entrypoint: ["npx", "tsx", "src/main.ts"]
+    environment:
+      <<: *role-env
+      VVP_ROLE: coordinator
+      VVP_PORT: "8790"
+      VVP_BOARD_TOKEN: ${VVP_BOARD_TOKEN_COORDINATOR}
+      VVP_BOARD_AUTHORITY: coordinator
+      VVP_CAST_PREPARE_URL: http://cast:8789
+      VVP_REGISTRAR_PREPARE_URL: http://registrar:8788
+      VVP_CAST_PREPARE_TOKEN: ${VVP_CAST_PREPARE_TOKEN}
+      VVP_REGISTRAR_PREPARE_TOKEN: ${VVP_REGISTRAR_PREPARE_TOKEN}
+    ports:
+      - "127.0.0.1:8804:8790"
+    volumes:
+      - election:/var/lib/vvp
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      board:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8790/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    restart: unless-stopped
+
+  signer:
+    <<: *image
+    user: "2006:2770"
+    network_mode: service:cast
+    entrypoint: ["npx", "tsx", "src/signer-service-main.ts"]
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_SIGNER_ROOT: /var/lib/vvp-signer
+      VVP_SIGNER_SERVICE_TOKEN: ${VVP_SIGNER_SERVICE_TOKEN}
+      VVP_BIND: 127.0.0.1
+      VVP_PORT: "8092"
+    volumes:
+      - signer-data:/var/lib/vvp-signer
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      cast:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8092/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  trustee:
+    <<: *image
+    user: "2007:2770"
+    network_mode: service:coordinator
+    entrypoint: ["/bin/sh", "/app/packages/roles/docker-trustee.sh"]
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_TRUSTEE_DIR: /var/lib/vvp-trustee
+      VVP_COORDINATOR_PUB: ${VVP_COORDINATOR_PUB}
+      VVP_BIND: 127.0.0.1
+      VVP_PORT: "8093"
+    volumes:
+      - trustee-data:/var/lib/vvp-trustee
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+      coordinator:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8093/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  witness:
+    <<: *image
+    user: "2002:2770"
+    entrypoint: ["npx", "tsx", "src/witness-main.ts"]
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_WITNESS_DIR: /var/lib/vvp-witness
+      VVP_WITNESS_TOKEN: ${VVP_WITNESS_TOKEN}
+      VVP_BIND: 0.0.0.0
+      VVP_PORT: "8094"
+    ports:
+      - "127.0.0.1:8805:8094"
+    volumes:
+      - witness-data:/var/lib/vvp-witness
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8094/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  election:
+  signer-data:
+  trustee-data:
+  witness-data:
+  board-data:
+  pg-data:

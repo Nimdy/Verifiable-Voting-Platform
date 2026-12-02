@@ -11,6 +11,7 @@
     "test:pg": "tsx src/pg-qualify.ts",
     "test:pg-election": "tsx src/pg-election-qualify.ts",
     "test:docker": "tsx src/docker-qualify.ts",
+    "test:hardened": "tsx src/hardened-qualify.ts",
     "test:formal": "tsx src/formal-qualify.ts"
   },
   "dependencies": {

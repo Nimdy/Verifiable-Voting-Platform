@@ -44,6 +44,7 @@ export function boardSchema(electionId: string, leafId?: string): string {
 }
 
 export function postgresBoardConfigured(dataDir: string): boolean {
+  if (process.env.VVP_BOARD_URL) return true;
   if (process.env.VVP_BOARD === 'postgres') return true;
   if (process.env.VVP_DATABASE_URL) return true;
   return existsSync(path.join(path.resolve(dataDir), 'board-service', 'ready'));
@@ -96,8 +97,8 @@ function boardDir(dataDir: string): string {
   return path.join(path.resolve(dataDir), 'board-service');
 }
 
-function httpRaw(port: number, token: string, body?: string): Record<string, unknown> {
-  const url = body === undefined ? `http://127.0.0.1:${port}/health` : `http://127.0.0.1:${port}/rpc`;
+function httpRaw(base: string, token: string, body?: string): Record<string, unknown> {
+  const url = body === undefined ? `${base}/health` : `${base}/rpc`;
   const view = new Int32Array(fetchBuffer);
   Atomics.store(view, 0, 0);
   Atomics.store(view, 1, 0);
@@ -137,7 +138,7 @@ function tryAdopt(dataDir: string): BoardProc | null {
   if (!pid || dead(pid)) return null;
   const port = readNumber(path.join(dir, 'ready'));
   if (!port) return null;
-  const health = httpRaw(port, '');
+  const health = httpRaw(`http://127.0.0.1:${port}`, '');
   if (health.ok !== true || health.role !== 'board' || health.holdsSignerKey !== false || health.holdsTrusteeShare !== false || health.holdsCoordinatorKey !== false) {
     throw new Error('board health refused');
   }
@@ -172,7 +173,7 @@ function spawnBoard(dataDir: string): BoardProc {
     }
     const port = readNumber(path.join(dir, 'ready'));
     if (!port) throw new Error('board ready file was empty');
-    const health = httpRaw(port, '');
+    const health = httpRaw(`http://127.0.0.1:${port}`, '');
     if (health.role !== 'board' || health.holdsSignerKey !== false) throw new Error('board health refused');
     const proc: BoardProc = { pid, port, child };
     boards.set(key, proc);
@@ -189,6 +190,7 @@ function spawnBoard(dataDir: string): BoardProc {
 }
 
 export function ensureBoard(dataDir: string): { port: number; pid: number } {
+  if (process.env.VVP_BOARD_URL) throw new Error('board service is remote');
   const key = path.resolve(dataDir);
   const cached = boards.get(key);
   if (cached && !dead(cached.pid)) return cached;
@@ -211,6 +213,7 @@ export function boardPort(dataDir: string): number | null {
 }
 
 export function stopBoard(dataDir: string): void {
+  if (process.env.VVP_BOARD_URL) return;
   const key = path.resolve(dataDir);
   const row = boards.get(key);
   boards.delete(key);
@@ -231,9 +234,18 @@ export function stopBoard(dataDir: string): void {
 }
 
 function rpc(dataDir: string, authority: BoardAuthority, body: Record<string, unknown>): Record<string, unknown> {
+  const remote = process.env.VVP_BOARD_URL?.replace(/\/$/, '');
+  if (remote) {
+    const token = process.env.VVP_BOARD_TOKEN ?? '';
+    if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('board credential is malformed');
+    const expected = process.env.VVP_BOARD_AUTHORITY;
+    if (expected && expected !== authority) throw new Error('this process cannot use that board credential');
+    credentialReads += 1;
+    return httpRaw(remote, token, JSON.stringify(body));
+  }
   const proc = ensureBoard(dataDir);
   const token = readToken(dataDir, authority);
-  return httpRaw(proc.port, token, JSON.stringify(body));
+  return httpRaw(`http://127.0.0.1:${proc.port}`, token, JSON.stringify(body));
 }
 
 /** A qualified board call. Tests use this for credentials the host role does not hold. */

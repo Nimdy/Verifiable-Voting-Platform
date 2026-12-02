@@ -17,7 +17,7 @@ import type { BitProof, SumProof } from '../../../reference/src/proofs.ts';
 import { coordinatorKey } from '../../roles/src/remote-dkg.ts';
 import { spawnPreparedTrustee, stopLive, writeTrusteeNode, type LiveTrustee } from './remote-trustees.ts';
 import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
-import { acceptedButOmitted, merkleHash, verifyInclusion, inclusionProof, conflictingHistory, DurableBoard } from './board.ts';
+import { acceptedButOmitted, consistencyProof, merkleHash, verifyConsistency, verifyInclusion, inclusionProof, conflictingHistory, signWitness, verifyWitnessRecord, DurableBoard } from './board.ts';
 import { assertTransition } from './lifecycle.ts';
 import { ballotIdOf, ElectionHost, type CastBodyIn } from './service.ts';
 import { signerPid, signerPort, stopSigner } from './remote-signer.ts';
@@ -45,6 +45,65 @@ check('merkle inclusion round-trip and a mutated leaf fails', () => {
   const proof = inclusionProof(leaves, 1);
   assert.equal(verifyInclusion(leaves[1]!, 1, proof, root, leaves.length), true);
   assert.equal(verifyInclusion(Uint8Array.of(4), 1, proof, root, leaves.length), false);
+});
+
+check('larger irregular histories stay consistent with a witnessed prefix', () => {
+  // An inclusion proof shows one leaf. It does not show that the tree is complete.
+  const all = Array.from({ length: 100 }, (_, i) => Uint8Array.of(i & 255, (i >>> 8) & 255, (i * 17) & 255));
+  const sizes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 100];
+  for (const n of sizes) {
+    const slice = all.slice(0, n);
+    const root = bytesToHex(merkleHash(slice));
+    const indexes = n === 1 ? [0] : [0, 1, n - 1, Math.floor(n / 2)];
+    for (const index of indexes) {
+      const proof = inclusionProof(slice, index);
+      assert.equal(verifyInclusion(slice[index]!, index, proof, root, n), true, `include ${n}:${index}`);
+      assert.equal(verifyInclusion(Uint8Array.of(0xff), index, proof, root, n), false, `mutate ${n}:${index}`);
+    }
+    if (n > 1) {
+      assert.equal(verifyInclusion(slice[n - 1]!, n - 1, inclusionProof(slice, n - 1), root, n - 1), false, `bound ${n}`);
+      const prefixRoot = bytesToHex(merkleHash(slice.slice(0, n - 1)));
+      assert.equal(verifyInclusion(slice[0]!, 0, inclusionProof(slice, 0), prefixRoot, n), false, `prefix ${n}`);
+    }
+  }
+  const pairs: [number, number][] = [[1, 8], [3, 9], [4, 7], [7, 15], [8, 9], [15, 16], [16, 17], [31, 32], [32, 100], [9, 31], [1, 100]];
+  for (const [m, n] of pairs) {
+    const full = all.slice(0, n);
+    const oldRoot = bytesToHex(merkleHash(full.slice(0, m)));
+    const newRoot = bytesToHex(merkleHash(full));
+    const proof = consistencyProof(full, m);
+    assert.equal(verifyConsistency(m, n, oldRoot, newRoot, proof), true, `${m}->${n}`);
+    const swapped = bytesToHex(merkleHash([...full.slice(1), full[0]!]));
+    assert.equal(verifyConsistency(m, n, oldRoot, swapped, proof), false, `swap ${m}->${n}`);
+  }
+  const same = all.slice(0, 8);
+  const sameRoot = bytesToHex(merkleHash(same));
+  assert.equal(verifyConsistency(8, 8, sameRoot, sameRoot, []), true);
+  assert.equal(conflictingHistory(
+    { seq: 8, root: sameRoot, sigHex: 'aa', signerPubHex: 'bb' },
+    { seq: 8, root: bytesToHex(merkleHash(all.slice(0, 7))), sigHex: 'aa', signerPubHex: 'bb' },
+  ), true);
+
+  const boardSecret = ed25519.utils.randomPrivateKey();
+  const witnessSecret = ed25519.utils.randomPrivateKey();
+  const anchoredAt = '2026-01-01T00:00:00.000Z';
+  const prefix = all.slice(0, 17);
+  const root = bytesToHex(merkleHash(prefix));
+  const message = new TextEncoder().encode(`vvp-board-root-v1|17|${root}|${anchoredAt}`);
+  const checkpoint = {
+    seq: 17,
+    root,
+    sigHex: bytesToHex(ed25519.sign(message, boardSecret)),
+    signerPubHex: bytesToHex(ed25519.getPublicKey(boardSecret)),
+  };
+  const record = { anchoredAt, checkpoint, witness: signWitness(checkpoint, anchoredAt, witnessSecret) };
+  assert.equal(verifyWitnessRecord(prefix, record).ok, true);
+  assert.equal(verifyWitnessRecord(prefix.slice(0, 16), record).reason, 'truncation against a witnessed checkpoint');
+  const replaced = prefix.slice();
+  replaced[3] = Uint8Array.of(9, 9, 9);
+  assert.equal(verifyWitnessRecord(replaced, record).reason, 'witnessed prefix was replaced');
+  assert.equal(verifyWitnessRecord(all.slice(0, 32), record).reason, 'history extends the witnessed checkpoint');
+  assert.notEqual(record.witness.witnessPubHex, checkpoint.signerPubHex);
 });
 
 const election = await host.create({

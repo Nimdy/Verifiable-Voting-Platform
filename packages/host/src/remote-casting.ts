@@ -63,6 +63,15 @@ function castingDirOf(electionDir: string): string {
   return path.join(electionKey(electionDir), 'casting');
 }
 
+function cmdlineHas(pid: number, marker: string): boolean {
+  if (!existsSync('/proc')) return true;
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`).includes(marker);
+  } catch {
+    return false;
+  }
+}
+
 function dead(pid: number): boolean {
   if (!existsSync('/proc')) {
     try {
@@ -304,9 +313,10 @@ export function stopCasting(electionDir: string): void {
   castings.delete(key);
   const castingDir = path.join(key, 'casting');
   const pid = row?.pid ?? readNumber(path.join(castingDir, 'pid'));
+  if (!pid || !cmdlineHas(pid, 'casting-main')) return;
   rmSync(path.join(castingDir, 'ready'), { force: true });
   rmSync(path.join(castingDir, 'pid'), { force: true });
-  if (!pid || dead(pid)) return;
+  if (dead(pid)) return;
   try { process.kill(pid, 'SIGTERM'); } catch { return; }
   if (!waitUntil(() => dead(pid), 2000)) {
     try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
