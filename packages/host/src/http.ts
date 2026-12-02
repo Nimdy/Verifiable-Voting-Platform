@@ -37,7 +37,7 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
           docker: 'sqlite-board',
           externalReview: 'not-done',
           trustBoundary: 'shared-host',
-          trustBoundaryNote: 'This process holds the board signing key and a coordinator key that can request decryption. It does not hold trustee shares. Trustee processes on this machine share the kernel, so a host administrator can still read their files. Separate files on one machine are not independent trust boundaries.',
+          trustBoundaryNote: 'New elections keep the board signing secret in a separate signer process. This process holds a coordinator key that can request decryption and a bearer token that can ask the signer to sign an acceptance or a board root. It does not store that signing secret, and it does not hold trustee shares. The signer does not hold the coordinator key or a trustee share. While the signer is dead and the key file is absent, this process cannot sign. A board file from an older host can still contain its signing secret. Registrar and casting still run in this process. These processes share the kernel, so a host administrator can still read their files. Separate files on one machine are not independent trust boundaries.',
           disclaimer: 'Digital-only voting does not achieve software independence and is not for binding government elections.',
         });
       }

@@ -1,9 +1,11 @@
 // Election host. Casting accepts only a signed ciphertext ballot. It does not
 // take a plaintext choice. Trustee shares stay in separate trustee processes.
-// This process holds the board signing key and a coordinator key that can
-// request decryption. On one machine those processes share a kernel.
+// New elections keep the board signing secret in a signer process. This
+// process holds the coordinator key and a bearer token that can ask the signer
+// to sign an acceptance or a board root. It does not store that signing secret.
+// Registrar and casting still run here. On one machine these processes share a kernel.
 
-import { mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -35,7 +37,8 @@ import {
   type RankedBallot, type RankedTranscript,
 } from '../../../reference/src/ranked.ts';
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
-import { DurableBoard, conflictingHistory, type SignedRoot } from './board.ts';
+import { DurableBoard, conflictingHistory, type ExternalSigner, type SignedRoot } from './board.ts';
+import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
 
 const ContestNode = z.object({
@@ -291,7 +294,8 @@ export class ElectionHost {
       : await establishTrustees(dir, m.trustees, m.threshold);
     this.sessions.set(id, session.live);
     try {
-      const board = new DurableBoard(path.join(dir, 'board.sqlite'));
+      const external = ensureSigner(dir);
+      const board = new DurableBoard(path.join(dir, 'board.sqlite'), external);
       board.setMeta('contest', m.contest);
       board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
       board.setMeta('profile', m.profile);
@@ -312,9 +316,8 @@ export class ElectionHost {
       if (m.spec) {
         const leavesDir = path.join(dir, 'leaves');
         mkdirSync(leavesDir, { recursive: true });
-        const signer = hexToBytes(board.getMeta('signer_secret')!);
         for (const leaf of leafContests(m.spec)) {
-          const leafBoard = new DurableBoard(path.join(leavesDir, `${leaf.id}.sqlite`), signer);
+          const leafBoard = new DurableBoard(path.join(leavesDir, `${leaf.id}.sqlite`), external);
           leafBoard.setMeta('contest', leaf.id);
           leafBoard.setMeta('title', leaf.title);
           leafBoard.setMeta('candidates', JSON.stringify(leaf.candidates));
@@ -327,6 +330,7 @@ export class ElectionHost {
     } catch (err) {
       await stopLive(session.live);
       this.sessions.delete(id);
+      stopSigner(dir);
       throw err;
     }
     return this.public(id);
@@ -337,6 +341,7 @@ export class ElectionHost {
     const running = [...this.sessions.values()].flat();
     this.sessions.clear();
     await stopLive(running);
+    stopSignersUnder(this.dataDir);
   }
 
   /** Kill the live trustees for one election without retiring them, so a later tally restarts them. */
@@ -363,8 +368,16 @@ export class ElectionHost {
     this.sessions.set(id, live.filter((item) => item.index !== index));
   }
 
+  private signerFor(id: string): ExternalSigner | undefined {
+    const dir = this.dir(id);
+    if (!existsSync(path.join(dir, 'signer', 'signer.key'))) return undefined;
+    return ensureSigner(dir);
+  }
+
   private openBoard(id: string): DurableBoard {
-    return new DurableBoard(path.join(this.dir(id), 'board.sqlite'));
+    const external = this.signerFor(id);
+    const boardPath = path.join(this.dir(id), 'board.sqlite');
+    return external ? new DurableBoard(boardPath, external) : new DurableBoard(boardPath);
   }
 
   private specOf(board: DurableBoard): ElectionSpec | null {
@@ -374,7 +387,9 @@ export class ElectionHost {
 
   private openLeaf(id: string, leafId: string): DurableBoard {
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(leafId)) throw new Error('bad contest id');
-    return new DurableBoard(path.join(this.dir(id), 'leaves', `${leafId}.sqlite`));
+    const external = this.signerFor(id);
+    const leafPath = path.join(this.dir(id), 'leaves', `${leafId}.sqlite`);
+    return external ? new DurableBoard(leafPath, external) : new DurableBoard(leafPath);
   }
 
   private leafView(id: string, spec: ElectionSpec): PublicLeaf[] {

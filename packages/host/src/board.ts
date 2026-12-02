@@ -68,28 +68,58 @@ export interface SignedRoot {
   signerPubHex: string;
 }
 
+/** A signer outside this process. The host stores the public key and asks for signatures. */
+export interface ExternalSigner {
+  signerPubHex: string;
+  sign(message: Uint8Array): Uint8Array;
+}
+
+function isExternal(value: Uint8Array | ExternalSigner): value is ExternalSigner {
+  return typeof (value as ExternalSigner).sign === 'function';
+}
+
 export class DurableBoard {
   readonly db: DatabaseSync;
-  private signerSecret: Uint8Array;
+  private signerSecret: Uint8Array | null;
+  private external: ExternalSigner | null;
   readonly signerPub: Uint8Array;
 
-  constructor(path: string, signerSecret?: Uint8Array) {
+  constructor(path: string, signer?: Uint8Array | ExternalSigner) {
     this.db = new DatabaseSync(path);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS entries (seq INTEGER PRIMARY KEY, payload BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS spoiled (ballot_id TEXT PRIMARY KEY);
     `);
-    if (signerSecret) {
-      this.signerSecret = signerSecret;
+    if (signer && isExternal(signer)) {
+      if (this.meta('signer_secret')) throw new Error('board file still contains a signing secret');
+      const pubHex = signer.signerPubHex.toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(pubHex)) throw new Error('bad signer public key');
+      const existing = this.meta('signer_pub');
+      if (existing && existing !== pubHex) throw new Error('board signer does not match the signer process');
+      this.external = signer;
+      this.signerSecret = null;
+      this.signerPub = hexToBytes(pubHex);
+      this.setMeta('signer_pub', pubHex);
     } else {
-      const existing = this.meta('signer_secret');
-      this.signerSecret = existing ? hexToBytes(existing) : ed25519.utils.randomPrivateKey();
+      if (signer) this.signerSecret = signer;
+      else {
+        const existing = this.meta('signer_secret');
+        if (existing) this.signerSecret = hexToBytes(existing);
+        else if (this.meta('signer_pub')) throw new Error('board signer key is missing');
+        else this.signerSecret = ed25519.utils.randomPrivateKey();
+      }
+      this.external = null;
+      this.signerPub = ed25519.getPublicKey(this.signerSecret);
+      this.setMeta('signer_secret', bytesToHex(this.signerSecret));
+      this.setMeta('signer_pub', bytesToHex(this.signerPub));
     }
-    this.signerPub = ed25519.getPublicKey(this.signerSecret);
-    this.setMeta('signer_secret', bytesToHex(this.signerSecret));
-    this.setMeta('signer_pub', bytesToHex(this.signerPub));
     if (!this.meta('frozen')) this.setMeta('frozen', '0');
+  }
+
+  private signature(message: Uint8Array): Uint8Array {
+    if (this.external) return this.external.sign(message);
+    return ed25519.sign(message, this.signerSecret!);
   }
 
   private meta(k: string): string | undefined {
@@ -150,7 +180,7 @@ export class DurableBoard {
   signRoot(anchoredAt: string): SignedRoot {
     const root = this.root();
     const msg = new TextEncoder().encode(`vvp-board-root-v1|${this.size()}|${root}|${anchoredAt}`);
-    const sig = ed25519.sign(msg, this.signerSecret);
+    const sig = this.signature(msg);
     return { seq: this.size(), root, sigHex: bytesToHex(sig), signerPubHex: bytesToHex(this.signerPub) };
   }
 
@@ -201,7 +231,7 @@ export class DurableBoard {
     if (!/^[0-9a-f]{64}$/.test(nullifier)) throw new Error('nullifier must be 32-byte hex');
     const hash = bytesToHex(sha256(payload));
     const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
-    const sigHex = bytesToHex(ed25519.sign(msg, this.signerSecret));
+    const sigHex = bytesToHex(this.signature(msg));
     const signerPubHex = bytesToHex(this.signerPub);
     this.db.exec('BEGIN');
     try {

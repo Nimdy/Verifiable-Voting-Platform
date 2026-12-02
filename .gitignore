@@ -33,6 +33,8 @@ venv/
 !.env.example
 *.pem
 *.key
+auth.token
+signer-auth.token
 secrets/
 trustee-shares/
 

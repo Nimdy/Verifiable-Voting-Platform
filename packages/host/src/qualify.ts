@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { ed25519 } from '@noble/curves/ed25519';
 import { issueCredential } from '../../../reference/src/credentials.ts';
 import { encryptSelection } from '../../../reference/src/election.ts';
 import { encryptRanking, rankedSigningBytes } from '../../../reference/src/ranked.ts';
 import { sign } from '../../../reference/src/credentials.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
-import { bytesToHex } from '@noble/hashes/utils';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
 import type { BitProof, SumProof } from '../../../reference/src/proofs.ts';
 import { coordinatorKey } from '../../roles/src/remote-dkg.ts';
@@ -17,6 +19,7 @@ import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestC
 import { acceptedButOmitted, merkleHash, verifyInclusion, inclusionProof, conflictingHistory, DurableBoard } from './board.ts';
 import { assertTransition } from './lifecycle.ts';
 import { ballotIdOf, ElectionHost, type CastBodyIn } from './service.ts';
+import { signerPid, signerPort, stopSigner } from './remote-signer.ts';
 
 let failed = 0;
 const check = (name: string, fn: () => void) => {
@@ -128,6 +131,55 @@ check('acceptance is signed before the public log exists', () => {
   }
 });
 
+check('the board signing secret stays out of the host records', () => {
+  const electionDir = path.join(dir, election.id);
+  const secret = readFileSync(path.join(electionDir, 'signer', 'signer.key'), 'utf8').trim();
+  assert.match(secret, /^[0-9a-f]{64}$/);
+  const derived = bytesToHex(ed25519.getPublicKey(hexToBytes(secret)));
+  const db = new DatabaseSync(path.join(electionDir, 'board.sqlite'));
+  const secretRow = db.prepare(`SELECT v FROM meta WHERE k = 'signer_secret'`).get();
+  const pubRow = db.prepare(`SELECT v FROM meta WHERE k = 'signer_pub'`).get() as { v: string } | undefined;
+  db.close();
+  assert.equal(secretRow, undefined);
+  assert.equal(pubRow?.v, derived);
+  assert.equal(accepted[0]!.acceptance.signerPubHex, derived);
+  const files = ['board.sqlite', 'registrar.sqlite', 'coordinator.key', 'trustees-public.json', 'dkg-public.json', 'signer-auth.token', 'signer/auth.token'];
+  for (const name of files) {
+    const text = readFileSync(path.join(electionDir, name)).toString('latin1');
+    assert.equal(text.includes(secret), false, name);
+  }
+  const port = signerPort(electionDir);
+  const token = readFileSync(path.join(electionDir, 'signer', 'auth.token'), 'utf8').trim();
+  assert.notEqual(token, secret);
+  const ask = (messageHex: string, bearer = token) => spawnSync(process.execPath, ['--input-type=module', '-e', `
+const res = await fetch(process.argv[1], {
+  method: 'POST',
+  headers: { authorization: 'Bearer ' + process.argv[2], 'content-type': 'application/json' },
+  body: JSON.stringify({ messageHex: process.argv[3] }),
+});
+process.stdout.write(String(res.status));
+`, `http://127.0.0.1:${port}/sign`, bearer, messageHex], { encoding: 'utf8' });
+  assert.equal(ask(Buffer.from('nope').toString('hex')).stdout, '403');
+  assert.equal(ask(Buffer.from('vvp-accept-v1|ab').toString('hex'), '00'.repeat(32)).stdout, '401');
+  const health = spawnSync(process.execPath, ['--input-type=module', '-e', `
+const res = await fetch(process.argv[1]);
+process.stdout.write(await res.text());
+`, `http://127.0.0.1:${port}/health`], { encoding: 'utf8' });
+  const body = JSON.parse(health.stdout) as { role: string; holdsCoordinatorKey: boolean; holdsTrusteeShare: boolean; signerPubHex: string };
+  assert.equal(body.role, 'board-signer');
+  assert.equal(body.holdsCoordinatorKey, false);
+  assert.equal(body.holdsTrusteeShare, false);
+  assert.equal(body.signerPubHex, derived);
+  const firstPid = signerPid(electionDir);
+  assert.ok(firstPid);
+  stopSigner(electionDir);
+  assert.equal(signerPid(electionDir), null);
+  assert.throws(() => host.cast(election.id, castFor(pub, creds[0]!, 1)), /already voted/);
+  const restarted = signerPid(electionDir);
+  assert.ok(restarted);
+  assert.notEqual(restarted, firstPid);
+});
+
 check('duplicate credential is rejected', () => {
   assert.throws(() => host.cast(election.id, castFor(pub, creds[0]!, 1)), /already voted/);
 });
@@ -196,6 +248,10 @@ check('the host records do not contain a trustee share', () => {
     assert.equal(tally.transcriptJson.includes(share), false, 'published transcript');
     assert.equal(coordinatorFile.includes(share), false, 'coordinator key');
   }
+  const signerSecret = readFileSync(path.join(dir, election.id, 'signer', 'signer.key'), 'utf8').trim();
+  assert.equal(boardFile.includes(signerSecret), false, 'signer secret in board');
+  assert.equal(coordinatorFile.includes(signerSecret), false, 'signer secret in coordinator');
+  assert.equal(boardFile.includes('signer_secret'), false, 'signer secret meta');
 });
 
 const outJson = path.join(dir, 'transcript.json');
@@ -379,6 +435,9 @@ check('each leaf tallies on its own board and the empty contest stays zero', () 
     return parsed.share;
   });
   const leafText = ['chair', 'budget', 'minutes'].map((leaf) => readFileSync(path.join(dir, club.id, 'leaves', `${leaf}.sqlite`)).toString('latin1')).join('\n');
+  const signerSecret = readFileSync(path.join(dir, club.id, 'signer', 'signer.key'), 'utf8').trim();
+  assert.equal(leafText.includes(signerSecret), false);
+  assert.equal(leafText.includes('signer_secret'), false);
   for (const share of shares) {
     assert.equal(clubTally.transcriptJson.includes(share), false);
     assert.equal(leafText.includes(share), false);
@@ -521,6 +580,7 @@ host.cast(backupElection.id, castFor(host.public(backupElection.id), backupVoter
 host.transition(backupElection.id, 'closed');
 host.transition(backupElection.id, 'tallying');
 await host.stopTrustees(backupElection.id);
+stopSigner(path.join(dir, backupElection.id));
 const storedRecord = JSON.parse(readFileSync(path.join(dir, backupElection.id, 'trustees-public.json'), 'utf8')) as { trustees: { dir: string }[] };
 const backupParent = mkdtempSync(path.join(tmpdir(), 'vvp-backup-'));
 cpSync(path.join(dir, backupElection.id), path.join(backupParent, backupElection.id), { recursive: true });

@@ -105,6 +105,12 @@ Chromium at 1280×900 created that method from the page, claimed two credentials
 
 `packages/host` `npm test` passed. `trustees-public.json` now stores a trustee directory relative to the election directory. An older absolute path still resolves. The qualification copied one 1-of-1 election after close, deleted the original, and tallied `[1, 0]` from the copy. The transcript did not contain the trustee share or the credential secret. The copy includes `board.sqlite`, `coordinator.key`, and `share.json`. This is a file copy of the current files, not a schema migration.
 
+## 2026-12-02 — board signer process
+
+`packages/host` `npm test` passed, and `packages/roles` `npm test` passed. A new election starts `signer-main.ts` with its working directory set to `signer/`. That process creates `signer.key` and signs only `vvp-accept-v1|` and `vvp-board-root-v1|` messages. The host does not read the key file. `board.sqlite` and each leaf board store `signer_pub` and do not store `signer_secret`. The qualification derived the acceptance public key from `signer.key`, found that secret absent from the board, the registrar, the coordinator key, the public ceremony, the DKG transcript, and the bearer files, and saw an unrelated message refused with 403 and a wrong bearer refused with 401. Stopping the signer and casting a duplicate credential started a new process id and still failed with `already voted`, so the signature step ran again before the nullifier rejection. The copied-directory tally stopped the signer before removing the original and then tallied `[1, 0]` from the copy. The copy includes the signing secret and the bearer token. This is not a schema migration. An older board that has `signer_secret` and no `signer/signer.key` still opens in-process.
+
+The host still holds `coordinator.key` and the bearer token, so it can request decryption and it can request those two signatures. Registrar and casting still run in the host process. The signer, the trustees, and the host share this kernel. `GET /api/status` still reports `trustBoundary: shared-host`. Separate files on one machine are not independent trust boundaries. This was not run on separate machines.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

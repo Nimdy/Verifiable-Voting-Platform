@@ -7,6 +7,9 @@
 **/.lake
 **/*.sqlite
 **/*.sqlite-journal
+**/*.key
+**/auth.token
+**/signer-auth.token
 **/share.json
 **/.env
 data
