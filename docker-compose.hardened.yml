@@ -268,6 +268,48 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  # Optional browser edge. Hardened qualification does not start this profile.
+  # It receives no board token, database URL, or signing key.
+  # Docker Desktop on this workstation refused the WSL bind mounts, so the
+  # demonstrated page was served by the same program on the host instead.
+  edge:
+    <<: *image
+    profiles: ["browser"]
+    user: "2008:2770"
+    entrypoint: ["npx", "tsx", "src/edge-main.ts"]
+    environment:
+      HOME: /tmp
+      npm_config_cache: /tmp/npm-cache
+      VVP_EDGE_CONTAINER: "1"
+      VVP_BIND: 0.0.0.0
+      VVP_PORT: "8080"
+      VVP_WEB_ROOT: /web
+      VVP_PUBLIC_URL: http://public:8787
+      VVP_REGISTRAR_URL: http://registrar:8788
+      VVP_CAST_URL: http://cast:8789
+      VVP_COORDINATOR_URL: http://coordinator:8790
+    ports:
+      - "127.0.0.1:8820:8080"
+    volumes:
+      - ./packages/host/src/edge-main.ts:/app/packages/host/src/edge-main.ts:ro
+      - ./apps/platform/dist:/web:ro
+    depends_on:
+      public:
+        condition: service_started
+      registrar:
+        condition: service_started
+      cast:
+        condition: service_started
+      coordinator:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/edge-health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: "no"
+
 volumes:
   election:
   signer-data:

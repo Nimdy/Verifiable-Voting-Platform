@@ -39,6 +39,26 @@ check('illegal phase skip is rejected', () => {
   assert.throws(() => assertTransition('draft', 'casting'), /illegal transition/);
 });
 
+check('operational crypto takes caller randomness and does not read a seed', () => {
+  const root = path.resolve(import.meta.dirname, '../../..');
+  const rust = readFileSync(path.join(root, 'crates/vvp-crypto/src/lib.rs'), 'utf8');
+  const wasm = readFileSync(path.join(root, 'crates/vvp-crypto-wasm/src/lib.rs'), 'utf8');
+  const browser = readFileSync(path.join(root, 'apps/platform/src/wasm-crypto.ts'), 'utf8');
+  const group = readFileSync(path.join(root, 'reference/src/group.ts'), 'utf8');
+  const research = readFileSync(path.join(root, 'packages/research/src/experiments.mjs'), 'utf8');
+  for (const source of [rust, wasm]) {
+    assert.equal(/OsRng|thread_rng|from_seed|SeedableRng/.test(source), false);
+  }
+  assert.match(rust, /Callers pass the 64-byte blocks|never drawn inside the crate|caller randomness/);
+  assert.match(wasm, /does not read the operating system random-number generator/);
+  assert.match(browser, /crypto\.getRandomValues is missing/);
+  assert.match(browser, /getRandomValues\(bytes\)/);
+  assert.match(group, /randomBytes\(64\)/);
+  assert.equal(/Math\.random|from_seed/.test(browser + group), false);
+  assert.match(research, /usesSeedForSecrets is true/);
+  assert.match(research, /must not be secret material/);
+});
+
 check('merkle inclusion round-trip and a mutated leaf fails', () => {
   const leaves = [Uint8Array.of(1, 2), Uint8Array.of(3), Uint8Array.of(9, 9, 9)];
   const root = Buffer.from(merkleHash(leaves)).toString('hex');

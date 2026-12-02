@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "qualify:browser": "node qualify/browser-election.mjs"
   },
   "dependencies": {
     "@noble/curves": "^1.7.0",

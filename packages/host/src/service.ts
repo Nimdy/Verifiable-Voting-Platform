@@ -539,8 +539,14 @@ export class ElectionHost {
 
   list(): PublicElection[] {
     this.require('read');
+    const remote = postgresBoardConfigured(this.dataDir);
     return readdirSync(this.dataDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && /^[a-f0-9]{16}$/.test(d.name) && existsSync(path.join(this.dataDir, d.name, 'board.sqlite')))
+      .filter((d) => {
+        if (!d.isDirectory() || !/^[a-f0-9]{16}$/.test(d.name)) return false;
+        if (existsSync(path.join(this.dataDir, d.name, 'board.sqlite'))) return true;
+        // Postgres elections have no local board file. The directory name is the id.
+        return remote;
+      })
       .map((d) => this.public(d.name));
   }
 

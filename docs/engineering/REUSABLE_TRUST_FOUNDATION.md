@@ -86,6 +86,18 @@ A plurality election, a hierarchical election, and a ranked election each comple
 
 The compose password is the lab value in `docker-compose.yml`. The Postgres image enables trust authentication for its local socket and checks the password for TCP. The host container connects over TCP. Every process in the host container runs as the same user, and that user can read `signer.key`. The registrar roster is still a SQLite file on the volume. There is no `board.sqlite`. The image does not contain the browser bundle or the Lean toolchain. A dead board process is started again only when the container entrypoint runs. `GET /api/status` on the default SQLite supervisor still reports `docker: sqlite-board`.
 
+## Hardened role separation
+
+`docker-compose.hardened.yml` gives the board, witness, registrar, cast, coordinator, signer, trustee, and public processes different user ids and different bearers. The board process is the one with the database URL. Postgres in that profile uses SCRAM. A missing password and a wrong password fail. The reader role cannot create a schema. The signer key stays on the signer volume. The trustee share stays on the trustee volume. Stopping the board container, and later the witness container, left the other role containers running. `GET /api/status` reported `docker: postgres-board`, `trustBoundary: shared-host`, and `softwareIndependent: false`.
+
+The same kernel and the Docker administrator can still read every mount. Loopback between containers is not a separate machine. `deploy.separate-hosts.example.json` remains an example. The npm-test orchestrator still holds both bearers. That is a different entry shape from this compose file.
+
+A Postgres election directory has no `board.sqlite`. `list()` now returns those directories when the board is remote. Before that change, `GET /api/elections` hid an election that `GET /api/elections/:id` could already read.
+
+## Browser edge
+
+The built platform and its WASM module were served beside the hardened containers. The edge forwards `/api` to the public role and `/authority/registrar`, `/authority/cast`, and `/authority/coordinator` to those roles. It does not hold a bearer or the database URL. Chromium completed plurality, a two-contest ballot, and Borda on desktop, and plurality at 390×844. The Python verifier accepted the plurality transcript. The image still does not contain that bundle. Docker Desktop refused the edge container's bind mounts on this workstation, so the demonstrated edge was a host process on `127.0.0.1:8820`. Ordinary voting does not start the research profile and does not need Lean or a GPU. A separate research container on `127.0.0.1:8810` had no database URL and no board token. It refused a seed used as secret material and refused to cast.
+
 ## What this note does not authorize
 
 Governance settlement, EIP-712, and oSnap are not implemented. The paper check is an illustrative BRAVO comparison. It is not Arlo, and it refuses Borda and structured elections. Digital-only ballots are not software-independent and are not for binding government elections. This note is not a certification, not a pilot, and not a separate-machine deployment. `deploy.separate-hosts.example.json` is an example. The same unrestricted user can read mode 0600 key files. `refinesImplementation` stays false.
