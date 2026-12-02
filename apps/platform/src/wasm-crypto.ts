@@ -2,12 +2,9 @@
  * Typed browser loader for the Rust `vvp-crypto-wasm` package.
  *
  * Supported operations are the ones the Rust crate exports: profile identity,
- * Pedersen H, hash-to-scalar, bit encryption, and disjunctive bit proofs.
- * The exactly-one sum proof is not in the Rust crate. Callers must not label
- * a TypeScript sum proof as a Rust result.
- *
- * If the module fails to load or the frozen hash fixture disagrees, this
- * module throws. It does not call the TypeScript reference.
+ * Pedersen H, hash-to-scalar, bit encryption, disjunctive bit proofs, and the
+ * exactly-one sum proof. A missing export throws. This module does not call
+ * the TypeScript prover.
  */
 import wasmUrl from '../../../crates/vvp-crypto-wasm/pkg/web/vvp_crypto_wasm_bg.wasm?url';
 import init, {
@@ -16,7 +13,9 @@ import init, {
   pedersen_h_hex,
   profile,
   prove_bit_hex,
+  prove_sum_equal_hex,
   verify_bit_hex,
+  verify_sum_equal_hex,
 } from '../../../crates/vvp-crypto-wasm/pkg/web/vvp_crypto_wasm.js';
 
 export const PROFILE = 'vvp-ristretto-1';
@@ -80,7 +79,7 @@ async function boot(): Promise<WasmEngineReport> {
   }
   const compiled = await WebAssembly.compile(bytes);
   const exports = WebAssembly.Module.exports(compiled).map((item) => item.name);
-  if (!exports.includes('profile') || !exports.includes('hash_to_scalar_hex') || !exports.includes('prove_bit_hex')) {
+  if (!exports.includes('profile') || !exports.includes('hash_to_scalar_hex') || !exports.includes('prove_bit_hex') || !exports.includes('prove_sum_equal_hex')) {
     throw new Error('Rust/WASM module is missing required exports');
   }
   await init({ module_or_path: bytes });
@@ -139,4 +138,34 @@ export async function encryptBit(publicKeyHex: string, message: 0 | 1): Promise<
   if (accepted !== true) throw new Error('Rust/WASM rejected its own bit proof');
   const randomness = BigInt(`0x${wide}`);
   return { a: a!, b: b!, t0g: t0g!, t0h: t0h!, t1g: t1g!, t1h: t1h!, c0: c0!, c1: c1!, s0: s0!, s1: s1!, randomness };
+}
+
+/** Prove that the ciphertexts sum to `limit`. Randomness for the proof comes from `crypto.getRandomValues`. */
+export async function proveSumEqualWasm(
+  publicKeyHex: string,
+  ciphertexts: { a: string; b: string }[],
+  randomnessHex: string,
+  limit: number,
+): Promise<{ tg: string; th: string; c: string; s: string }> {
+  await loadWasmEngine();
+  if (!Number.isInteger(limit) || limit < 0 || limit > 0xffff_ffff) throw new Error('selection limit is out of range');
+  if (ciphertexts.length === 0) throw new Error('at least one ciphertext is required');
+  if (!/^[0-9a-fA-F]{64}$/.test(publicKeyHex)) throw new Error('public key must be 32 bytes of hex');
+  if (!/^[0-9a-fA-F]{64}$/.test(randomnessHex)) throw new Error('sum randomness must be 32 bytes of hex');
+  for (const ciphertext of ciphertexts) {
+    if (!/^[0-9a-fA-F]{64}$/.test(ciphertext.a) || !/^[0-9a-fA-F]{64}$/.test(ciphertext.b)) {
+      throw new Error('ciphertext must be 32-byte hex points');
+    }
+  }
+  const packed = ciphertexts.map((ciphertext) => `${ciphertext.a},${ciphertext.b}`).join(',');
+  const proof = prove_sum_equal_hex(publicKeyHex, packed, randomnessHex, limit, bytesToHex(requireRandomBytes(64)));
+  const parts = proof.split(',');
+  if (parts.length !== 4 || parts.some((part) => !/^[0-9a-fA-F]{64}$/.test(part))) {
+    throw new Error('Rust/WASM returned a non-canonical sum proof');
+  }
+  if (verify_sum_equal_hex(publicKeyHex, packed, proof, limit) !== true) {
+    throw new Error('Rust/WASM rejected its own sum proof');
+  }
+  const [tg, th, c, s] = parts;
+  return { tg: tg!, th: th!, c: c!, s: s! };
 }

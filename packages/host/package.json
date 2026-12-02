@@ -8,7 +8,8 @@
     "start": "tsx src/main.ts",
     "test": "tsx src/qualify.ts && tsx src/http-qualify.ts",
     "test:split": "tsx src/split-qualify.ts",
-    "test:pg": "tsx src/pg-qualify.ts"
+    "test:pg": "tsx src/pg-qualify.ts",
+    "test:formal": "tsx src/formal-qualify.ts"
   },
   "dependencies": {
     "@noble/curves": "^1.7.0",

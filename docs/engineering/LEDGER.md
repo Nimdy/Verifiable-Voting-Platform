@@ -169,9 +169,21 @@ Chromium at 1280×900 selected the synthetic election, rejected an unknown hash,
 
 Chromium at 1280×900 created a one-trustee society election, issued one pickup token, claimed a credential, and cast through the authority proxies. The create, transition, and checkpoint requests went to the coordinator or the cast process. The roster, claim, and freeze requests went to the registrar. The public origin did not receive those POSTs. Before close the bulletin showed `Published: false`. After close it showed `Published: true`, `Included: true`, and that the browser hash matched the payload. At 390×844 the Administration sentence about the shared kernel was visible, and so was the advance button. The page reported no console errors.
 
+## 2026-12-02 — Lean inventory, Rust sum proof, primality sample
+
+`packages/host` `npm run test:formal` passed. The catalog has 26 theorems, 12 of them narrow, and `vacuousCount` 0. Every row is `abstract-model` with `conformance` `not-checked`. `refinesImplementation` stayed false. `lake clean` then `lake build` exited 0 in 1603 ms and printed `Build completed successfully`. The invalid fixtures were not library modules. `OneEqTwo.lean` exited 1 (`lean-error`). `SorryHole.lean` exited 0 and the checker rejected it as `sorry-in-source`. `TrueHole.lean` exited 0 and the checker rejected it as `theorem-of-true`. A research body that also sent a filename and a shell command still ran only those three files. `#print axioms` printed `propext`, `Quot.sound`, and `Lean.ofReduceBool`. `sorryAx` was absent. `Lean.ofReduceBool` is the `native_decide` reduction axiom. It is not a SHA-256 proof. `packages/host` `npm test` passed, including that fixture check.
+
+`cargo test` in `crates/vvp-crypto` passed 15 tests. `prove_sum_equal` accepts a ciphertext sum of one selected bit and rejects the same proof at limit 2, a damaged response, and two selected bits. `node-qualify.mts` passed: TypeScript `verifySumEqual` accepted the WASM proof, and two selected bits did not verify as one. `browser-qualify.mjs` passed at 1280×800 and 390×844. The fetched module began with `0061736d` and exported `prove_sum_equal_hex`. `pkg/` is generated and not committed. The crate still does not read the operating-system random-number generator.
+
+Chromium at 1280×900 opened Research, saw `Vacuous count: 0` and `Proof class: abstract-model`, and ran `lean-invalid`. The lab text contained `sorry-in-source`, `theorem-of-true`, `lean-error`, and `refinesImplementation: false`. The same session created election `8352b71b437e5321`, claimed one credential, and cast through the cast process. The voting page said the exactly-one sum proof runs in the Rust/WASM module. The host accepted the ballot. At 390×844 the invalid-fixture button was inside the viewport at y 403. The page reported no console errors.
+
+`runPrimalitySample` compared 9999 odd integers from 3 through 19999. Trial division and deterministic Miller–Rabin agreed, `disagreed` was 0, and `isPrime(2^64)` threw `RangeError`. Twelve fixed bases returned `fieldPrimeProbable: true` for `2^255-19` with `fieldPrimeDeterministic: false`. The run took 11 ms. That is not a primality certificate and it does not change the voting scalar field. `npx tsx src/http-qualify.ts` passed after the sample was added to the research handler.
+
+PostgreSQL is still not the host board. The Docker image was not rebuilt. A one-ballot consistency check is still a same-size check. Governance settlement and an Arlo paper audit were not started.
+
 ## Servers left running
 
-- Public: `http://127.0.0.1:8787`. Registrar: `8788`. Cast: `8789`. Coordinator: `8790`. Data directory `/tmp/vvp-demo`.
+- Public: `http://127.0.0.1:8787`. Registrar: `8788`. Cast: `8789`. Coordinator: `8790`. Data directory `/tmp/vvp-demo`. The public process was restarted onto this slice, so it serves the theorem catalog, the invalid-fixture experiment, and the primality sample.
 - Platform: `http://127.0.0.1:5174`, proxying those four ports.
 
 The demo data directory is outside the repo. Do not publish `board.sqlite`.

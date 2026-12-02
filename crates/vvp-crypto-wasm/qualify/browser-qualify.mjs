@@ -77,10 +77,10 @@ function assertPage(name, result) {
   if (result.report.engine !== 'rust-wasm' || result.report.fallback !== false) throw new Error(`${name} engine label`);
   if (result.report.hash !== fixture) throw new Error(`${name} hash`);
   if (result.report.profile !== 'vvp-ristretto-1') throw new Error(`${name} profile`);
-  if (!result.report.exports.includes('profile') || !result.report.exports.includes('hash_to_scalar_hex')) {
+  if (!result.report.exports.includes('profile') || !result.report.exports.includes('hash_to_scalar_hex') || !result.report.exports.includes('prove_sum_equal_hex')) {
     throw new Error(`${name} exports`);
   }
-  if (result.report.randomCalls < 4) throw new Error(`${name} randomness`);
+  if (result.report.randomCalls < 5) throw new Error(`${name} randomness`);
   const fetched = result.wasmResponses.find((item) => item.magic === '0061736d' && item.status === 200);
   if (!fetched) throw new Error(`${name} did not fetch a wasm module: ${JSON.stringify(result.wasmResponses)}`);
   console.log(`ok ${name} ${result.viewport.width}x${result.viewport.height} wasm ${fetched.magic}`);

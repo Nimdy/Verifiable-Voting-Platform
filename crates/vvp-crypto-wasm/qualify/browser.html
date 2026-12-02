@@ -54,7 +54,7 @@
       }
       const compiled = await WebAssembly.compile(bytes);
       report.exports = WebAssembly.Module.exports(compiled).map((item) => item.name);
-      if (!report.exports.includes('profile') || !report.exports.includes('hash_to_scalar_hex')) {
+      if (!report.exports.includes('profile') || !report.exports.includes('hash_to_scalar_hex') || !report.exports.includes('prove_sum_equal_hex')) {
         throw new Error('required wasm exports missing');
       }
 
@@ -84,7 +84,13 @@
       let rejected = false;
       try { rejected = mod.verify_bit_hex(G, a, b, ...tampered) === false; } catch { rejected = true; }
       if (!rejected) throw new Error('tampered proof accepted');
-      if (randomCalls < 4) throw new Error('crypto.getRandomValues was not used');
+      const one = '00'.repeat(63) + '01';
+      const scalarOne = '00'.repeat(31) + '01';
+      const single = mod.encrypt_hex(G, 1n, one);
+      const sum = mod.prove_sum_equal_hex(G, single, scalarOne, 1, randHex(64));
+      if (mod.verify_sum_equal_hex(G, single, sum, 1) !== true) throw new Error('sum proof rejected');
+      if (mod.verify_sum_equal_hex(G, single, sum, 2) !== false) throw new Error('sum proof accepted for the wrong limit');
+      if (randomCalls < 5) throw new Error('crypto.getRandomValues was not used');
       report.randomCalls = randomCalls;
       report.ok = true;
       publish();

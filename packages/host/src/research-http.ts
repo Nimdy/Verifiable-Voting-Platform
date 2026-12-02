@@ -6,10 +6,11 @@
 import { atlas as citedAtlas } from '../../../packages/research/src/atlas.mjs';
 import { FIRST_ZERO_ORDINATES, checkFirstZeros } from '../../../packages/research/src/zeta.mjs';
 import { runMillerBachExperiment } from '../../../packages/research/src/miller-bach.mjs';
+import { runPrimalitySample } from '../../../packages/research/src/primality.mjs';
 import { measureCheckpoint } from '../../../packages/research/src/checkpoint-pq.mjs';
 import { measureCompression } from '../../../packages/research/src/compression.mjs';
 import { runExperiment } from '../../../packages/research/src/experiments.mjs';
-import { readFormalCatalog, runLeanFoundations } from './formal-catalog.ts';
+import { readFormalCatalog, runInvalidLeanFixtures, runLeanFoundations } from './formal-catalog.ts';
 import { profileParameters } from './profile-inspector.ts';
 
 interface AtlasEntry {
@@ -29,6 +30,12 @@ interface ExperimentRecord {
 
 const EXPERIMENTS: Record<string, () => ExperimentRecord> = {
   'miller-bach': () => runMillerBachExperiment() as ExperimentRecord,
+  primality: () => runExperiment({
+    hypothesis: 'Deterministic Miller–Rabin agrees with trial division on every odd integer from 3 through 19999. isPrime(2^64) throws. The 12-base check of 2^255-19 is not a deterministic certificate and does not change the voting profile.',
+    accessesLiveElection: false,
+    usesSeedForSecrets: false,
+    seed: 'primality-odds-3-through-19999',
+  }, () => runPrimalitySample()) as ExperimentRecord,
   checkpoint: () => runExperiment({
     hypothesis: 'A hybrid ed25519 and ML-DSA-65 checkpoint over a random 32-byte root verifies, and a stripped or damaged bundle does not. The checkpoint does not make ballot encryption quantum-resistant.',
     accessesLiveElection: false,
@@ -47,6 +54,12 @@ const EXPERIMENTS: Record<string, () => ExperimentRecord> = {
     usesSeedForSecrets: false,
     seed: 'lean-toolchain-v4.16.0',
   }, () => runLeanFoundations()) as ExperimentRecord,
+  'lean-invalid': () => runExperiment({
+    hypothesis: 'Three fixed Lean files are rejected: 1 = 2 by decide, a sorry, and a theorem of True. The request body cannot choose the file or the command.',
+    accessesLiveElection: false,
+    usesSeedForSecrets: false,
+    seed: 'lean-invalid-fixtures-v1',
+  }, () => runInvalidLeanFixtures()) as ExperimentRecord,
 };
 
 function disposition(entry: AtlasEntry): 'cited' | 'demonstrated' | 'unresolved' | 'rejected' {

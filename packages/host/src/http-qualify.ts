@@ -136,7 +136,15 @@ try {
     assert.equal(formal.json.refinesImplementation, false);
     assert.equal(formal.json.sorryCount, 0);
     assert.match(String(formal.json.note), /do not prove that the TypeScript, Rust, or PostgreSQL code refines the model/);
-    const theorems = formal.json.theorems as { name: string; module: string; bindsTo: string }[];
+    assert.equal(formal.json.proofClass, 'abstract-model');
+    assert.equal(formal.json.implementationProof, false);
+    assert.equal(formal.json.empiricalTest, false);
+    assert.equal(formal.json.computationalAssumption, false);
+    assert.equal(formal.json.vacuousCount, 0);
+    const theorems = formal.json.theorems as {
+      name: string; module: string; bindsTo: string; statement: string; assumptions: string;
+      vacuous: boolean; kind: string; conformance: string; sourceProofMentions: string[];
+    }[];
     const names = theorems.map((theorem) => theorem.name).sort();
     assert.deepEqual(names, [
       'different_lists_differ',
@@ -167,6 +175,12 @@ try {
       'successor_is_unique',
     ]);
     assert.equal(theorems.every((theorem) => theorem.bindsTo.length > 0 && !theorem.bindsTo.startsWith('no implementation')), true);
+    assert.equal(theorems.every((theorem) => theorem.kind === 'abstract-model' && theorem.conformance === 'not-checked' && theorem.vacuous === false), true);
+    assert.equal(theorems.every((theorem) => theorem.statement.startsWith('theorem ') && !theorem.assumptions.startsWith('no assumption')), true);
+    const byName = new Map(theorems.map((theorem) => [theorem.name, theorem]));
+    assert.deepEqual(byName.get('draft_only_registration')?.sourceProofMentions, ['legal_iff']);
+    assert.deepEqual(byName.get('successor_is_unique')?.sourceProofMentions, ['legal_iff']);
+    assert.deepEqual(byName.get('different_lists_differ')?.sourceProofMentions, ['length_prefix_injective']);
   });
   const parameters = await call('GET', '/api/research/parameters');
   check('profile parameters come from the reference group module', () => {
@@ -202,6 +216,57 @@ try {
     assert.equal(record.result.refinesImplementation, false);
     assert.equal(record.result.lakeRan, true);
     assert.match(`${record.result.stdoutTail}\n${record.result.stderrTail}`, /Build completed successfully/);
+  });
+  const invalid = await call('POST', '/api/research/experiments', {
+    experiment: 'lean-invalid',
+    file: '$(id)',
+    command: 'rm -rf /',
+  });
+  check('invalid Lean fixtures are rejected and the body cannot choose a command', () => {
+    assert.equal(invalid.status, 200);
+    assert.equal(invalid.json.formallyVerified, false);
+    assert.equal(invalid.json.refinesImplementation, false);
+    assert.equal(invalid.json.activatedInVoting, false);
+    const record = invalid.json.record as {
+      status: string;
+      result: {
+        pass: boolean;
+        refinesImplementation: boolean;
+        userCommandAccepted: boolean;
+        fixtures: { file: string; rejectedBy: string | null; leanAccepted: boolean; sorryInSource: boolean; theoremOfTrue: boolean }[];
+      };
+    };
+    assert.equal(record.status, 'pass');
+    assert.equal(record.result.pass, true);
+    assert.equal(record.result.refinesImplementation, false);
+    assert.equal(record.result.userCommandAccepted, false);
+    const files = record.result.fixtures.map((row) => row.file);
+    assert.deepEqual(files, ['OneEqTwo.lean', 'SorryHole.lean', 'TrueHole.lean']);
+    const byFile = new Map(record.result.fixtures.map((row) => [row.file, row]));
+    assert.equal(byFile.get('OneEqTwo.lean')?.leanAccepted, false);
+    assert.equal(byFile.get('OneEqTwo.lean')?.rejectedBy, 'lean-error');
+    const sorry = byFile.get('SorryHole.lean');
+    const hole = byFile.get('TrueHole.lean');
+    assert.equal(sorry?.sorryInSource, true);
+    assert.equal(sorry?.rejectedBy, sorry?.leanAccepted ? 'sorry-in-source' : 'lean-error');
+    assert.equal(hole?.theoremOfTrue, true);
+    assert.equal(hole?.rejectedBy, hole?.leanAccepted ? 'theorem-of-true' : 'lean-error');
+  });
+  const primality = await call('POST', '/api/research/experiments', { experiment: 'primality' });
+  check('the primality sample does not certify the field prime or change voting', () => {
+    assert.equal(primality.status, 200);
+    assert.equal(primality.json.formallyVerified, false);
+    assert.equal(primality.json.activatedInVoting, false);
+    const record = primality.json.record as { status: string; result: { pass: boolean; compared: number; disagreed: number; boundary: string; fieldPrimeDeterministic: boolean; fieldPrimeProbable: boolean; votingProfileUnchanged: boolean; note: string } };
+    assert.equal(record.status, 'pass');
+    assert.equal(record.result.pass, true);
+    assert.equal(record.result.compared, 9999);
+    assert.equal(record.result.disagreed, 0);
+    assert.equal(record.result.boundary, 'range-error');
+    assert.equal(record.result.fieldPrimeDeterministic, false);
+    assert.equal(record.result.votingProfileUnchanged, true);
+    assert.equal(typeof record.result.fieldPrimeProbable, 'boolean');
+    assert.match(record.result.note, /not a certificate/);
   });
   const scenarios = await call('GET', '/api/adversary/scenarios');
   check('adversary scenarios stay off a live election', () => {

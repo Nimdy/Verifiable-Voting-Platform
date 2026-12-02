@@ -8,9 +8,9 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { encrypt } from '../../../reference/src/elgamal.ts';
+import { addCiphertexts, encrypt } from '../../../reference/src/elgamal.ts';
 import { mod, N, pointFromHex, pointToHex } from '../../../reference/src/group.ts';
-import { verifyBit } from '../../../reference/src/proofs.ts';
+import { verifyBit, verifySumEqual } from '../../../reference/src/proofs.ts';
 
 const require = createRequire(import.meta.url);
 const pkg = fileURLToPath(new URL('../pkg/node/vvp_crypto_wasm.js', import.meta.url));
@@ -28,6 +28,10 @@ const wasm = require(pkg) as {
     t0g: string, t0h: string, t1g: string, t1h: string,
     c0: string, c1: string, s0: string, s1: string,
   ) => boolean;
+  prove_sum_equal_hex: (
+    h: string, ciphertexts: string, randomnessHex: string, limit: number, tHex: string,
+  ) => string;
+  verify_sum_equal_hex: (h: string, ciphertexts: string, proofHex: string, limit: number) => boolean;
   __wasm: WebAssembly.Exports;
 };
 
@@ -72,6 +76,7 @@ check('wasm magic', wasmBytes[0] === 0x00 && wasmBytes[1] === 0x61 && wasmBytes[
 const exportNames = Object.keys(wasm.__wasm);
 check('export profile', exportNames.includes('profile'));
 check('export hash_to_scalar_hex', exportNames.includes('hash_to_scalar_hex'));
+check('export prove_sum_equal_hex', exportNames.includes('prove_sum_equal_hex'));
 
 check('profile', wasm.profile() === 'vvp-ristretto-1');
 check('pedersen H', wasm.pedersen_h_hex() === fixture.h);
@@ -110,5 +115,35 @@ try {
 check('tampered proof rejected', rejected);
 throws('message 2', () => wasm.prove_bit_hex(fixture.g, aHex!, bHex!, 2, wide, randHex(64), randHex(64), randHex(64)));
 throws('short randomness', () => wasm.encrypt_hex(fixture.g, 1n, 'aa'));
+
+const w0 = randHex(64);
+const w1 = randHex(64);
+const r0 = mod(BigInt(`0x${w0}`), N);
+const r1 = mod(BigInt(`0x${w1}`), N);
+const ct0 = wasm.encrypt_hex(fixture.g, 1n, w0);
+const ct1 = wasm.encrypt_hex(fixture.g, 0n, w1);
+const packed = `${ct0},${ct1}`;
+const sumR = mod(r0 + r1, N).toString(16).padStart(64, '0');
+const sumProof = wasm.prove_sum_equal_hex(fixture.g, packed, sumR, 1, randHex(64));
+check('wasm sum proof verifies', wasm.verify_sum_equal_hex(fixture.g, packed, sumProof, 1) === true);
+check('wasm sum proof rejects limit 2', wasm.verify_sum_equal_hex(fixture.g, packed, sumProof, 2) === false);
+const [a0, b0] = ct0.split(',');
+const [a1, b1] = ct1.split(',');
+const [tg, th, sumC, sumS] = sumProof.split(',');
+const tsAgg = addCiphertexts([
+  { a: pointFromHex(a0!), b: pointFromHex(b0!) },
+  { a: pointFromHex(a1!), b: pointFromHex(b1!) },
+]);
+check('TypeScript accepts wasm sum proof', verifySumEqual(pointFromHex(fixture.g), tsAgg, {
+  Tg: pointFromHex(tg!),
+  Th: pointFromHex(th!),
+  c: BigInt(`0x${sumC}`),
+  s: BigInt(`0x${sumS}`),
+}, 1));
+const both = `${wasm.encrypt_hex(fixture.g, 1n, w0)},${wasm.encrypt_hex(fixture.g, 1n, w1)}`;
+const forged = wasm.prove_sum_equal_hex(fixture.g, both, sumR, 1, randHex(64));
+check('two selected bits do not verify as one', wasm.verify_sum_equal_hex(fixture.g, both, forged, 1) === false);
+throws('empty ciphertext list', () => wasm.prove_sum_equal_hex(fixture.g, '', sumR, 1, randHex(64)));
+throws('wide randomness rejected for the sum', () => wasm.prove_sum_equal_hex(fixture.g, packed, randHex(64), 1, randHex(64)));
 
 console.log('node wasm qualification passed');

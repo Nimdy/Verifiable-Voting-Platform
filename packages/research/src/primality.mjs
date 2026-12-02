@@ -135,3 +135,46 @@ export function qualifyRistrettoPrime() {
       'not this field prime.',
   });
 }
+
+/**
+ * Frozen sample. Hypothesis, fixed before the run:
+ * deterministic Miller–Rabin agrees with trial division on every odd integer
+ * from 3 through 19999; isPrime(2^64) throws; the 12-base check of 2^255-19
+ * is not a deterministic certificate and does not change the voting profile.
+ */
+export function runPrimalitySample() {
+  const started = Date.now();
+  let compared = 0;
+  let disagreed = 0;
+  for (let n = 3n; n <= 19999n; n += 2n) {
+    const row = compareTrial(n);
+    compared += 1;
+    if (!row.agree) disagreed += 1;
+  }
+  let boundary = 'did-not-throw';
+  try {
+    isPrime(1n << 64n);
+  } catch (err) {
+    boundary = err instanceof RangeError ? 'range-error' : 'other-error';
+  }
+  const field = qualifyRistrettoPrime();
+  const pass = disagreed === 0
+    && compared === 9999
+    && boundary === 'range-error'
+    && field.deterministic === false
+    && field.votingProfileUnchanged === true
+    && field.method === 'probabilistic-miller-rabin';
+  return Object.freeze({
+    pass,
+    compared,
+    disagreed,
+    boundary,
+    fieldPrimeProbable: field.probablePrime,
+    fieldPrimeDeterministic: field.deterministic,
+    fieldPrimeMethod: field.method,
+    votingProfileUnchanged: field.votingProfileUnchanged,
+    elapsedMs: Date.now() - started,
+    negativeResult: pass ? '' : 'the primality sample disagreed, the 2^64 boundary did not throw, or the field-prime check was labeled deterministic',
+    note: 'Agreement with trial division below 20000 is not a proof of the Sinclair theorem and not a certificate for 2^255-19. The 12-base result is probabilistic. Neither result changes the ristretto voting parameters or the scalar field.',
+  });
+}

@@ -208,7 +208,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
     import('./wasm-crypto')
       .then((mod) => mod.loadWasmEngine())
       .then((report) => {
-        if (!cancelled) setEngine(`Rust/WASM ${report.profile} loaded. Fixture hash ${report.hashBallotBitGH.slice(0, 16)}… Bit proofs run in that module. The exactly-one sum proof is still the TypeScript reference.`);
+        if (!cancelled) setEngine(`Rust/WASM ${report.profile} loaded. Fixture hash ${report.hashBallotBitGH.slice(0, 16)}… Bit proofs and the exactly-one sum proof run in that module.`);
       })
       .catch((err: unknown) => {
         if (!cancelled) setEngine(`Rust/WASM failed closed: ${err instanceof Error ? err.message : String(err)}`);
@@ -315,7 +315,7 @@ function RankedBallot({ election, active, run, setInfo }: {
   return (
     <section className="space-y-3 rounded border border-line p-3">
       <h2 className="text-base">Rank the candidates</h2>
-      <p className="text-xs text-ink-faint">Place 1 is the first preference. Each matrix bit is encrypted in Rust/WASM. Each row and column sum proof is the TypeScript reference. The host receives the matrix, not this order. Borda gives {Math.max(election.candidates.length - 1, 0)} points to first place and 0 to last. This is not instant-runoff.</p>
+      <p className="text-xs text-ink-faint">Place 1 is the first preference. Each matrix bit and each row and column sum proof is Rust/WASM. The host receives the matrix, not this order. Borda gives {Math.max(election.candidates.length - 1, 0)} points to first place and 0 to last. This is not instant-runoff.</p>
       <ol className="space-y-2">
         {order.map((name, index) => (
           <li key={name} className="flex flex-wrap items-center gap-2">
@@ -508,7 +508,7 @@ function Adversary() {
 function Research() {
   const [atlas, setAtlas] = useState<{ id: string; disposition: string; statement: string; limitation: string }[] | null>(null);
   const [atlasError, setAtlasError] = useState<string | null>(null);
-  const [catalog, setCatalog] = useState<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; note: string; theorems: { name: string; module: string; bindsTo: string }[] } | null>(null);
+  const [catalog, setCatalog] = useState<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; vacuousCount: number; proofClass: string; note: string; theorems: { name: string; module: string; bindsTo: string; assumptions: string; coverage: string; narrow: boolean; kind: string; vacuous: boolean; sourceProofMentions: string[] }[] } | null>(null);
   const [parameters, setParameters] = useState<{ profile: string; group: string; ballotEncryption: string; electionGuardCompatible: boolean; novelCipher: boolean; quantumResistantBallots: boolean; pedersenHLabel: string; pedersenHHex: string; scalarFieldOrderDecimal: string; fiatShamir: { hash: string; domainTag: string }; merkle: { hash: string; construction: string; leafPrefix: number; nodePrefix: number }; note: string } | null>(null);
   const [rows, setRows] = useState<{ t: number; magnitude: number }[] | null>(null);
   const [lab, setLab] = useState('No experiment in this session.');
@@ -518,7 +518,7 @@ function Research() {
     api<{ entries: { id: string; disposition: string; statement: string; limitation: string }[] }>('/api/research/atlas')
       .then((body) => setAtlas(body.entries))
       .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
-    api<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; note: string; theorems: { name: string; module: string; bindsTo: string }[] }>('/api/research/formal')
+    api<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; vacuousCount: number; proofClass: string; note: string; theorems: { name: string; module: string; bindsTo: string; assumptions: string; coverage: string; narrow: boolean; kind: string; vacuous: boolean; sourceProofMentions: string[] }[] }>('/api/research/formal')
       .then((body) => setCatalog(body))
       .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
     api<{ profile: string; group: string; ballotEncryption: string; electionGuardCompatible: boolean; novelCipher: boolean; quantumResistantBallots: boolean; pedersenHLabel: string; pedersenHHex: string; scalarFieldOrderDecimal: string; fiatShamir: { hash: string; domainTag: string }; merkle: { hash: string; construction: string; leafPrefix: number; nodePrefix: number }; note: string }>('/api/research/parameters')
@@ -560,6 +560,15 @@ function Research() {
           <p className="text-xs text-ink-muted">{parameters.note}</p>
         </section>
       )}
+      <div className="flex flex-wrap gap-2">
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('miller-bach')}>Run Miller–Bach sample</button>
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('primality')}>Run primality sample</button>
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('checkpoint')}>Run checkpoint sample</button>
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('compression')}>Run compression sample</button>
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('lean-foundations')}>Check Lean foundations</button>
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('lean-invalid')}>Reject invalid Lean fixtures</button>
+      </div>
+      <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{labBusy ? 'Running research…' : lab}</pre>
       {atlasError && <p className="text-sm text-ink">{atlasError}</p>}
       {!atlas && !atlasError && <p className="text-sm text-ink-faint">Loading the atlas.</p>}
       {atlas && (
@@ -576,12 +585,15 @@ function Research() {
       {catalog && (
         <section className="space-y-2">
           <h2 className="text-base">Formal catalog</h2>
-          <p className="text-sm text-ink-muted">Checked by lake: {String(catalog.checked)}. Refines the voting code: {String(catalog.refinesImplementation)}. Sorry count: {catalog.sorryCount}. {catalog.note}</p>
-          <ul className="space-y-2">
+          <p className="text-sm text-ink-muted">Checked by lake: {String(catalog.checked)}. Proof class: {catalog.proofClass}. Refines the voting code: {String(catalog.refinesImplementation)}. Sorry count: {catalog.sorryCount}. Vacuous count: {catalog.vacuousCount}. {catalog.note}</p>
+          <ul className="max-h-96 space-y-2 overflow-y-auto">
             {catalog.theorems.map((theorem) => (
               <li key={`${theorem.module}:${theorem.name}`} className="rounded border border-line px-3 py-2">
                 <p className="font-mono text-sm text-ink">{theorem.module} · {theorem.name}</p>
+                <p className="text-xs text-ink-muted">{theorem.kind} · {theorem.coverage}{theorem.narrow ? ' · narrow' : ''}{theorem.vacuous ? ' · vacuous' : ''}</p>
                 <p className="text-xs text-ink-muted">{theorem.bindsTo}</p>
+                <p className="text-xs text-ink-muted">{theorem.assumptions}</p>
+                {theorem.sourceProofMentions.length > 0 && <p className="text-xs text-ink-faint">Proof text mentions {theorem.sourceProofMentions.join(', ')}. That is not a kernel axiom.</p>}
               </li>
             ))}
           </ul>
@@ -594,13 +606,6 @@ function Research() {
       }}>Recompute magnitudes</button>
       {!rows && <p className="text-sm text-ink-faint">Zeta sample: not computed in this session.</p>}
       {rows && <ul className="font-mono text-sm text-ink-muted">{rows.map((row) => <li key={row.t}>t={row.t.toFixed(6)} |zeta|={row.magnitude.toExponential(3)} · computed by the host, 80 terms</li>)}</ul>}
-      <div className="flex flex-wrap gap-2">
-        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('miller-bach')}>Run Miller–Bach sample</button>
-        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('checkpoint')}>Run checkpoint sample</button>
-        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('compression')}>Run compression sample</button>
-        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('lean-foundations')}>Check Lean foundations</button>
-      </div>
-      <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{labBusy ? 'Running research…' : lab}</pre>
     </div>
   );
 }

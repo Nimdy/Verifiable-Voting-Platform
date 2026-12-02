@@ -204,6 +204,45 @@ pub fn prove_bit(
     })
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct SumProof {
+    pub tg: RistrettoPoint,
+    pub th: RistrettoPoint,
+    pub c: Scalar,
+    pub s: Scalar,
+}
+
+/// Chaum–Pedersen proof that `agg` encrypts exactly `limit` under `h`.
+/// `randomness` is the sum of the per-ciphertext encryption scalars.
+/// `t_bytes` is 64-byte caller randomness, reduced modulo the group order.
+/// The crate does not draw that randomness.
+pub fn prove_sum_equal(
+    h: &RistrettoPoint,
+    agg: &Ciphertext,
+    randomness: &Scalar,
+    limit: u64,
+    t_bytes: &[u8; 64],
+) -> SumProof {
+    let t = scalar_from_caller(t_bytes);
+    let tg = generator() * t;
+    let th = *h * t;
+    let limit_g = generator() * Scalar::from(limit);
+    let c = hash_to_scalar("sum-eq", &[*h, agg.a, agg.b, limit_g, tg, th]);
+    let s = t + c * randomness;
+    SumProof { tg, th, c, s }
+}
+
+pub fn verify_sum_equal(h: &RistrettoPoint, agg: &Ciphertext, proof: &SumProof, limit: u64) -> bool {
+    let limit_g = generator() * Scalar::from(limit);
+    let target = agg.b - limit_g;
+    let c = hash_to_scalar("sum-eq", &[*h, agg.a, agg.b, limit_g, proof.tg, proof.th]);
+    if c != proof.c {
+        return false;
+    }
+    generator() * proof.s == proof.tg + agg.a * proof.c
+        && *h * proof.s == proof.th + target * proof.c
+}
+
 pub fn verify_bit(pk: &RistrettoPoint, ct: &Ciphertext, p: &BitProof) -> bool {
     let b0 = ct.b;
     let b1 = ct.b - generator();
@@ -409,6 +448,24 @@ mod tests {
         let ct2 = encrypt(&pk, 2, &r);
         let forged = prove_bit(&pk, &ct2, 1, &r, &wide(2), &wide(3), &wide(5)).unwrap();
         assert!(!verify_bit(&pk, &ct2, &forged), "a ciphertext of 2 must not verify as a bit");
+    }
+
+    #[test]
+    fn sum_equal_accepts_one_selection_and_rejects_two() {
+        let r0 = scalar_from_be_wide(&wide(9));
+        let r1 = scalar_from_be_wide(&wide(8));
+        let pk = generator() * scalar_from_be_wide(&wide(4));
+        let one = add_ciphertexts(&[encrypt(&pk, 1, &r0), encrypt(&pk, 0, &r1)]);
+        let randomness = r0 + r1;
+        let proof = prove_sum_equal(&pk, &one, &randomness, 1, &wide(5));
+        assert!(verify_sum_equal(&pk, &one, &proof, 1));
+        assert!(!verify_sum_equal(&pk, &one, &proof, 2), "a proof for 1 must not verify as 2");
+        let mut damaged = proof;
+        damaged.s += Scalar::ONE;
+        assert!(!verify_sum_equal(&pk, &one, &damaged, 1));
+        let two = add_ciphertexts(&[encrypt(&pk, 1, &r0), encrypt(&pk, 1, &r1)]);
+        let forged = prove_sum_equal(&pk, &two, &randomness, 1, &wide(5));
+        assert!(!verify_sum_equal(&pk, &two, &forged, 1), "two selected bits must not prove exactly one");
     }
 
     #[test]

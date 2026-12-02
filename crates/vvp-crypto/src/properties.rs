@@ -85,6 +85,37 @@ fn bit_proofs_round_trip_and_reject_tampering() {
 }
 
 #[test]
+fn sum_equal_holds_only_for_the_real_total() {
+    let mut state = 0x5100_0004_u64;
+    let mut secret = [0u8; 64];
+    fill(&mut state, &mut secret);
+    let pk = generator() * scalar_from_be_wide(&secret);
+    for width in 1u64..=4 {
+        for ones in 0..=width {
+            let mut parts = Vec::new();
+            let mut randomness = Scalar::ZERO;
+            for index in 0..width {
+                let mut wide = [0u8; 64];
+                fill(&mut state, &mut wide);
+                let r = scalar_from_be_wide(&wide);
+                let bit = u64::from(index < ones);
+                parts.push(encrypt(&pk, bit, &r));
+                randomness += r;
+            }
+            let agg = add_ciphertexts(&parts);
+            let mut t = [0u8; 64];
+            fill(&mut state, &mut t);
+            let proof = prove_sum_equal(&pk, &agg, &randomness, ones, &t);
+            assert!(verify_sum_equal(&pk, &agg, &proof, ones));
+            assert!(!verify_sum_equal(&pk, &agg, &proof, ones + 1));
+            let mut bad = proof;
+            bad.c += Scalar::ONE;
+            assert!(!verify_sum_equal(&pk, &agg, &bad, ones));
+        }
+    }
+}
+
+#[test]
 fn hash_to_scalar_is_deterministic_and_label_separated() {
     let g = generator();
     let h = pedersen_h();

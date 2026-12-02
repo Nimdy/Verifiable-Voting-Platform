@@ -88,9 +88,16 @@ export interface CastBundle {
   };
 }
 
+function scalarHex(value: bigint): string {
+  const hex = value.toString(16);
+  if (hex.length > 64) throw new Error('scalar does not fit in 32 bytes');
+  return hex.padStart(64, '0');
+}
+
 /**
- * Encrypt the bit layer in Rust/WASM and the exactly-one sum proof in the TypeScript reference.
- * The Rust crate does not implement the sum proof. A missing WASM module throws.
+ * Encrypt each bit and prove the exact selection count in Rust/WASM.
+ * The TypeScript verifier checks that proof and does not replace it.
+ * A missing WASM module throws.
  */
 export async function buildCastWasm(
   election: ElectionCrypto & { selectionLimit?: number },
@@ -104,8 +111,8 @@ export async function buildCastWasm(
   if (!Number.isInteger(choice) || choice < 0 || choice >= election.candidates.length) {
     throw new Error(`choice ${choice} out of range`);
   }
-  const { encryptBit } = await import('./wasm-crypto');
-  const { addCiphertexts, mod, N, proveSumEqual } = await import('@engine');
+  const { encryptBit, proveSumEqualWasm } = await import('./wasm-crypto');
+  const { addCiphertexts, mod, N, verifySumEqual } = await import('@engine');
   const pk = pointFromHex(election.publicKey);
   const bits = [];
   for (let j = 0; j < election.candidates.length; j++) {
@@ -124,7 +131,21 @@ export async function buildCastWasm(
   }));
   const randomness = bits.map((bit) => mod(bit.randomness, N));
   const sumRandomness = randomness.reduce((acc, r) => mod(acc + r, N), 0n);
-  const sumProof = proveSumEqual(pk, addCiphertexts(enc), sumRandomness, limit);
+  const wasmSum = await proveSumEqualWasm(
+    election.publicKey,
+    bits.map((bit) => ({ a: bit.a, b: bit.b })),
+    scalarHex(sumRandomness),
+    limit,
+  );
+  const sumProof = {
+    Tg: pointFromHex(wasmSum.tg),
+    Th: pointFromHex(wasmSum.th),
+    c: BigInt(`0x${wasmSum.c}`),
+    s: BigInt(`0x${wasmSum.s}`),
+  };
+  if (!verifySumEqual(pk, addCiphertexts(enc), sumProof, limit)) {
+    throw new Error('TypeScript verifier rejected the Rust sum proof');
+  }
   const selection: Selection = { enc, bitProofs, sumProof };
   const ctx = electionContext(election.contest, pk, election.candidates);
   const sig = sign(credential.secret, signingBytes(ctx, selection));
@@ -176,8 +197,8 @@ export interface RankedCastBundle {
 }
 
 /**
- * Encrypt a strict ranking. Each matrix bit is a Rust/WASM ciphertext and bit proof.
- * Each row and column sum proof is the TypeScript reference. The body has no ranking.
+ * Encrypt a strict ranking. Each matrix bit and each row and column sum proof
+ * comes from Rust/WASM. The TypeScript verifier checks those proofs. The body has no ranking.
  */
 export async function buildRankedCastWasm(
   election: ElectionCrypto,
@@ -188,8 +209,8 @@ export async function buildRankedCastWasm(
   if (ranking.length !== width || new Set(ranking).size !== width || ranking.some((rank) => !Number.isInteger(rank) || rank < 0 || rank >= width)) {
     throw new Error('ranking must be a permutation of 0..K-1');
   }
-  const { encryptBit } = await import('./wasm-crypto');
-  const { addCiphertexts, mod, N, proveSumEqual } = await import('@engine');
+  const { encryptBit, proveSumEqualWasm } = await import('./wasm-crypto');
+  const { addCiphertexts, mod, N, verifySumEqual } = await import('@engine');
   const pk = pointFromHex(election.publicKey);
   const matrix: RankedBallot['matrix'] = [];
   const bitProofs: RankedBallot['bitProofs'] = [];
@@ -215,15 +236,43 @@ export async function buildRankedCastWasm(
       randomness[candidate]!.push(mod(bit.randomness, N));
     }
   }
-  const rowSums = matrix.map((row, candidate) => {
+  const rowSums = [];
+  for (const [candidate, row] of matrix.entries()) {
     const sum = randomness[candidate]!.reduce((acc, value) => mod(acc + value, N), 0n);
-    return proveSumEqual(pk, addCiphertexts(row), sum, 1);
-  });
-  const colSums = matrix[0]!.map((_, rank) => {
+    const wasmSum = await proveSumEqualWasm(
+      election.publicKey,
+      row.map((cell) => ({ a: pointToHex(cell.a), b: pointToHex(cell.b) })),
+      scalarHex(sum),
+      1,
+    );
+    const proof = {
+      Tg: pointFromHex(wasmSum.tg),
+      Th: pointFromHex(wasmSum.th),
+      c: BigInt(`0x${wasmSum.c}`),
+      s: BigInt(`0x${wasmSum.s}`),
+    };
+    if (!verifySumEqual(pk, addCiphertexts(row), proof, 1)) throw new Error('TypeScript verifier rejected a Rust row-sum proof');
+    rowSums.push(proof);
+  }
+  const colSums = [];
+  for (let rank = 0; rank < width; rank++) {
     const column = matrix.map((row) => row[rank]!);
     const sum = randomness.reduce((acc, row) => mod(acc + row[rank]!, N), 0n);
-    return proveSumEqual(pk, addCiphertexts(column), sum, 1);
-  });
+    const wasmSum = await proveSumEqualWasm(
+      election.publicKey,
+      column.map((cell) => ({ a: pointToHex(cell.a), b: pointToHex(cell.b) })),
+      scalarHex(sum),
+      1,
+    );
+    const proof = {
+      Tg: pointFromHex(wasmSum.tg),
+      Th: pointFromHex(wasmSum.th),
+      c: BigInt(`0x${wasmSum.c}`),
+      s: BigInt(`0x${wasmSum.s}`),
+    };
+    if (!verifySumEqual(pk, addCiphertexts(column), proof, 1)) throw new Error('TypeScript verifier rejected a Rust column-sum proof');
+    colSums.push(proof);
+  }
   const ballot: RankedBallot = { matrix, bitProofs, rowSums, colSums };
   if (!verifyRankingValid(pk, ballot)) throw new Error('ranking proof rejected before it was sent');
   const ctx = electionContext(election.contest, pk, election.candidates);

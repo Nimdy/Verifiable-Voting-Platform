@@ -179,7 +179,7 @@
       "milestone": "M1",
       "baselineStatus": "not-started",
       "workingTreeStatus": "verified",
-      "evidence": "2026-12-02: wasm-bindgen 0.2.100 node and web packages executed. node-qualify.mts matched the frozen ballot-bit hash and the TypeScript ciphertext. browser-qualify.mjs fetched a module whose first bytes were 0061736d in Chromium at 1280 and 390. The voting workspace loaded vvp-ristretto-1 and the host accepted one WASM-encrypted cast. The sum proof is still TypeScript. pkg/ is generated and not committed. GitHub CI was not run."
+      "evidence": "2026-12-02: wasm-bindgen 0.2.100 node and web packages executed. node-qualify.mts matched the frozen ballot-bit hash and the TypeScript ciphertext. browser-qualify.mjs fetched a module whose first bytes were 0061736d in Chromium at 1280 and 390. The voting workspace loaded vvp-ristretto-1 and the host accepted one WASM-encrypted cast. Later the same day, prove_sum_equal was added to the Rust crate. cargo test passed 15 tests. node-qualify.mts showed TypeScript verifySumEqual accepting the WASM sum proof and rejecting two selected bits as exactly one. browser-qualify.mjs exported prove_sum_equal_hex and fetched a module beginning 0061736d at 1280 and 390. Chromium cast election 8352b71b437e5321 through that path. pkg/ is generated and not committed. GitHub CI was not run. The crate does not draw OS randomness."
     },
     {
       "number": 23,
@@ -291,7 +291,7 @@
       "milestone": "M3",
       "baselineStatus": "implemented",
       "workingTreeStatus": "implemented",
-      "evidence": "Vite/React, not Next.js. 2026-12-02 Chromium: the voting workspace loaded Rust/WASM vvp-ristretto-1 from a fetched wasm module and the host accepted Vote Ada. The exactly-one sum proof is still TypeScript. A missing module is fail-closed in the standalone qualification page. The same workspace now ranks a Borda ballot: matrix bits come from Rust/WASM, and the row and column sums stay TypeScript. Instant-runoff is not on this page."
+      "evidence": "Vite/React, not Next.js. 2026-12-02 Chromium: the voting workspace loaded Rust/WASM vvp-ristretto-1 from a fetched wasm module and the host accepted Vote Ada. A missing module is fail-closed in the standalone qualification page. The exactly-one sum proof now comes from Rust/WASM. The Borda row and column sums call that same Rust function, and TypeScript verifies them without replacing them. Chromium accepted one plurality ballot, election 8352b71b437e5321, after the voting page reported that the sum proof runs in that module. A ranked ballot was not cast in the browser in this session. Instant-runoff is not on this page. The app remains Vite/React, not Next.js."
     },
     {
       "number": 37,
@@ -531,7 +531,7 @@
       "milestone": "M7",
       "baselineStatus": "not-started",
       "workingTreeStatus": "research-only",
-      "evidence": "GET /api/research/formal read 26 theorem names and reported checked false, lakeRan false, sorryCount 0, and refinesImplementation false. POST lean-foundations ran lake build on Lean 4.16.0, exited 0, and printed Build completed successfully. Chromium displayed lean-foundations: pass, Formally verified: false, and Refines the voting code: false. The build checks the abstract model. It does not show that the TypeScript, Rust, or PostgreSQL code refines the model. Property tests are not proofs."
+      "evidence": "GET /api/research/formal read 26 theorem names and reported checked false, lakeRan false, sorryCount 0, and refinesImplementation false. POST lean-foundations ran lake build on Lean 4.16.0, exited 0, and printed Build completed successfully. Chromium displayed lean-foundations: pass, Formally verified: false, and Refines the voting code: false. The build checks the abstract model. It does not show that the TypeScript, Rust, or PostgreSQL code refines the model. Property tests are not proofs. Later the same day, npm run test:formal ran lake clean and lake build, which exited 0 in 1603 ms. The catalog marked 12 of 26 statements narrow and vacuousCount 0. OneEqTwo.lean exited 1. SorryHole.lean and TrueHole.lean exited 0 and the checker rejected them for sorry and for a theorem of True. #print axioms printed propext, Quot.sound, and Lean.ofReduceBool. sorryAx was absent. refinesImplementation stayed false. Chromium ran lean-invalid and displayed that result."
     },
     {
       "number": 72,
