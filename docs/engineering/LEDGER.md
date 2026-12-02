@@ -101,6 +101,10 @@ Chromium at 1280×900 created a two-contest club ballot through the page, claime
 
 Chromium at 1280×900 created that method from the page, claimed two credentials, challenged the displayed order, cast it, and was refused on a second cast from the same credential. A second credential cast the same order. The three cast posts carried `method: "borda"`, a 3×3 matrix, and no ranking field. The public log stayed empty until close, then showed two entries. The tally line was `4, 2, 0`. Verification reported no failed checks. The paper button was disabled. At 390×844 the ranking heading, a move button, and Submit ranking were visible after scroll. The only console message was the expected HTTP 400. Each matrix bit was encrypted by the Rust/WASM path. The row and column sum proofs are still the TypeScript reference. This is not a pilot.
 
+## 2026-12-02 — election directory copy
+
+`packages/host` `npm test` passed. `trustees-public.json` now stores a trustee directory relative to the election directory. An older absolute path still resolves. The qualification copied one 1-of-1 election after close, deleted the original, and tallied `[1, 0]` from the copy. The transcript did not contain the trustee share or the credential secret. The copy includes `board.sqlite`, `coordinator.key`, and `share.json`. This is a file copy of the current files, not a schema migration.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.
