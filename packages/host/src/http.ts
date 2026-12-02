@@ -19,7 +19,7 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(raw);
 }
 
-export function startServer(host: ElectionHost, port: number): Promise<{ port: number; close: () => Promise<void> }> {
+export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'): Promise<{ port: number; close: () => Promise<void> }> {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -34,7 +34,7 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
           governmentElections: 'not-supported',
           electionGuardProfile: 'not-implemented',
           rustProfile: 'vvp-ristretto-1',
-          docker: 'untested-on-this-machine',
+          docker: 'sqlite-board',
           externalReview: 'not-done',
           trustBoundary: 'shared-host',
           trustBoundaryNote: 'This process holds the board signing key and a coordinator key that can request decryption. It does not hold trustee shares. Trustee processes on this machine share the kernel, so a host administrator can still read their files. Separate files on one machine are not independent trust boundaries.',
@@ -108,7 +108,7 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
     }
   });
   return new Promise((resolve) => {
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, bind, () => {
       const addr = server.address();
       const bound = typeof addr === 'object' && addr ? addr.port : port;
       resolve({

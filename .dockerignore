@@ -1,0 +1,13 @@
+.git
+**/.git
+**/node_modules
+**/.venv
+**/dist
+**/target
+**/.lake
+**/*.sqlite
+**/*.sqlite-journal
+**/share.json
+**/.env
+data
+tmp

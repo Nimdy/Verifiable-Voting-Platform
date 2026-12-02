@@ -458,8 +458,8 @@
       "title": "Write the docker-compose for the full self-hostable stack",
       "milestone": "M7",
       "baselineStatus": "not-started",
-      "workingTreeStatus": "untested",
-      "evidence": "Dockerfile and docker-compose.yml are in the tree. Docker was not executed."
+      "workingTreeStatus": "implemented",
+      "evidence": "2026-12-02: docker compose -p vvp-lab built the host image and started it with postgres:16. The published port was 127.0.0.1:8790 so the dev host on 8787 was left alone. GET /api/health returned ok. POST /api/elections created a synthetic 1-of-1 society election in draft. Postgres was not used by the host. The project and its volume were removed. Not a pilot. The browser bundle is not in the image."
     },
     {
       "number": 58,

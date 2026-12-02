@@ -91,7 +91,9 @@ The same qualification also started three trustees outside the host, passed only
 
 Chromium at 1280×900 created a two-contest club ballot through the page, claimed one credential, cast Chair for Ada and Budget for Spend, and was refused on a second Chair ballot (`credential already voted`, HTTP 400). After close, the Chair board showed one entry. The tally line was `Chair 1, 0 · Budget 1, 0`. Verification reported no failed checks. At 390×844 the Chair heading and the Vote Save button were visible. The only console message was that expected 400.
 
-`npm run test:pg` was run again against disposable `postgres:16` on `127.0.0.1:5433` and printed `postgres board qualification passed`. The host election path still uses SQLite. `Dockerfile` and `docker-compose.yml` were not run.
+`npm run test:pg` was run again against disposable `postgres:16` on `127.0.0.1:5433` and printed `postgres board qualification passed`. The host election path still uses SQLite.
+
+`docker compose -p vvp-lab build` produced the host image. The first build failed because the browser bundle imports the generated wasm package, which is not source, so that bundle is not in the image. The image binds `0.0.0.0` via `VVP_BIND`. A workstation process without that variable stays on loopback. The lab project published `127.0.0.1:8790` and left the dev host on 8787 running. Health returned ok. Creating a synthetic 1-of-1 society election returned a draft id and a public key. The Postgres service started and was not used by the host. `compose down -v` removed the project and the data volume. This is not a pilot.
 
 ## Servers left running
 

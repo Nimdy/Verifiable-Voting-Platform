@@ -1,6 +1,7 @@
-# The host listens on 8787. Postgres is present for operators who later point a
-# deployment at it. The qualified board in 0.1.0 is the SQLite file in VVP_DATA.
-# Compose itself was not executed here: docker was not installed.
+# The host listens on 8787. Inside the image it binds 0.0.0.0 so the published
+# port can reach it. A workstation process without VVP_BIND stays on loopback.
+# Postgres is present and is not the host board. The board is the SQLite file
+# in VVP_DATA. A lab project was started and removed; it is not a pilot.
 services:
   host:
     build: .
