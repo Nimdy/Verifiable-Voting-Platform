@@ -427,7 +427,7 @@
       "milestone": "M6",
       "baselineStatus": "verified",
       "workingTreeStatus": "implemented",
-      "evidence": "Browser lab detected an inflated total and a duplicated ballot on a synthetic transcript. Not every fault in the directive."
+      "evidence": "POST /api/adversary/run scenario suite builds a synthetic in-memory transcript and does not open an election. The HTTP rehearsal saw tally [2, 1], rejected an inflated total, a duplicated ballot, and a replaced bit-proof response, and a lone trustee recovered no plaintext. Chromium displayed Passed: true, Formally verified: false, Coercion resistant: false. Not every fault in the directive, and not a formal proof."
     },
     {
       "number": 54,

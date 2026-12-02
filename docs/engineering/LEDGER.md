@@ -139,9 +139,15 @@ The host still holds the registrar bearer and the casting bearer. A host operato
 
 Chromium at 1280×900 opened the Research workspace through the dev server on port 5174. The atlas showed the rejected row. Recompute displayed `t=14.134725 |zeta|=2.357e-2 · computed by the host, 80 terms`. The Miller–Bach button displayed `miller-bach: pass` and `Formally verified: false`. At 390×844 the compression button was visible. The page reported no console errors.
 
+## 2026-12-02 — adversary suite on the host
+
+`packages/host` `npx tsx src/http-qualify.ts` passed. `apps/platform` `npm run typecheck` and `npm test` passed. `GET /api/adversary/scenarios` and `POST /api/adversary/run` build one synthetic transcript in memory. They do not open an election directory. The rehearsal saw the election list unchanged. A body with `accessesLiveElection: true` was refused. The suite returned tally `[2, 1]` and `passed: true` for the honest transcript, an inflated total, a duplicated ballot, a bit-proof response replaced with 1, and a lone trustee. The response said `formallyVerified: false` and `coercionResistant: false`. The JSON did not contain the word share.
+
+Chromium at 1280×900 opened Adversary and displayed `Passed: true`, `Formally verified: false`, `Coercion resistant: false`, and the five ok lines. At 390×844 the button was visible. The page reported no console errors.
+
 ## Servers left running
 
-- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree so the research routes and the casting process are served.
+- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree.
 - Platform: `http://127.0.0.1:5174`.
 
 The demo data directory is outside the repo. Do not publish `board.sqlite`.

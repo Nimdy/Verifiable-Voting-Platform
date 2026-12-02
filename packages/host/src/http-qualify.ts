@@ -124,8 +124,34 @@ try {
     assert.equal(result.quantumResistantBallots, false);
     assert.equal(result.activatedInVoting, false);
   });
+  const scenarios = await call('GET', '/api/adversary/scenarios');
+  check('adversary scenarios stay off a live election', () => {
+    assert.equal(scenarios.status, 200);
+    assert.equal(scenarios.json.isolatedFromElections, true);
+    assert.equal(scenarios.json.formallyVerified, false);
+    assert.equal(scenarios.json.coercionResistant, false);
+    const rows = scenarios.json.scenarios as { id: string }[];
+    assert.equal(rows.some((row) => row.id === 'suite'), true);
+  });
+  const refusedAttack = await call('POST', '/api/adversary/run', { scenario: 'suite', accessesLiveElection: true });
+  check('adversary lab refuses a live election', () => {
+    assert.equal(refusedAttack.status, 400);
+    assert.match(String(refusedAttack.json.error), /live election/);
+  });
+  const suite = await call('POST', '/api/adversary/run', { scenario: 'suite' });
+  check('synthetic attacks are detected and the tally is [2, 1]', () => {
+    assert.equal(suite.status, 200);
+    assert.equal(suite.json.passed, true);
+    assert.deepEqual(suite.json.tally, [2, 1]);
+    assert.equal(suite.json.coercionResistant, false);
+    const checks = suite.json.checks as { id: string; passed: boolean }[];
+    for (const id of ['honest', 'inflated-total', 'duplicated-ballot', 'malformed-bit-proof', 'lone-trustee']) {
+      assert.equal(checks.find((check) => check.id === id)?.passed, true, id);
+    }
+    assert.equal(JSON.stringify(suite.json).includes('share'), false);
+  });
   const after = await call('GET', '/api/elections');
-  check('research calls do not create an election', () => {
+  check('research and adversary calls do not create an election', () => {
     assert.equal(JSON.stringify(after.json), JSON.stringify(before.json));
   });
 

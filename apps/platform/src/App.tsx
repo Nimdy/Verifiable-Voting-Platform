@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchJson as api, type Election } from './api';
 import { audit, auditRanking, buildCastWasm, buildRankedCastWasm, freshCredential, governanceSignature } from './ballot';
-import { runElection, verifyTranscript } from '@engine';
+
 
 const NAV = ['Elections', 'Administration', 'Voting', 'Trustees', 'Verification', 'Bulletin', 'Paper', 'Adversary', 'Research', 'System'] as const;
 type Tab = (typeof NAV)[number];
@@ -433,46 +433,28 @@ function Paper({ election, run }: { election: Election | null; run: (fn: () => P
 }
 
 function Adversary() {
-  const [out, setOut] = useState<string>('');
+  const [out, setOut] = useState('No experiment yet.');
+  const [busy, setBusy] = useState(false);
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Adversary lab</h1>
-      <p className="text-sm text-ink-muted">Synthetic election inside this browser. It does not touch a live election.</p>
-      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={async () => {
-        const { issueCredential: issue, setupKeys, singleTrusteeAttempt } = await import('@engine');
-        const keys = setupKeys(3, 2);
-        const voters = [0, 1, 0].map((choice) => ({ choice, credential: issue() }));
-        const roll = voters.map((v) => v.credential.pub);
-        const honest = runElection('synthetic', ['A', 'B'], voters, keys, roll);
-        const ok = verifyTranscript(honest);
-        const rigged = { ...honest, results: [0, 99] };
-        const bad = verifyTranscript(rigged);
-        const dup = { ...honest, ballots: [...honest.ballots, honest.ballots[0]!], numVoters: honest.numVoters + 1 };
-        const doubled = verifyTranscript(dup);
-        const broken = {
-          ...honest,
-          ballots: honest.ballots.map((ballot, index) => index > 0 ? ballot : {
-            ...ballot,
-            selection: {
-              ...ballot.selection,
-              bitProofs: ballot.selection.bitProofs.map((proof, proofIndex) => proofIndex > 0 ? proof : { ...proof, s0: 1n }),
-            },
-          }),
-        };
-        const malformed = verifyTranscript(broken);
-        const alone = singleTrusteeAttempt(honest.ballots[0]!.selection.enc[0]!, keys.trustees[0]!, honest.numVoters);
-        setOut([
-          `Property: counted-as-recorded. Honest transcript ${ok.ok ? 'verified' : 'failed'}. Demonstrated, not formally proved.`,
-          `Property: tally binding. Inflated total detected: ${bad.ok ? 'NOT detected' : 'detected'}. Demonstrated.`,
-          `Property: one vote per credential. Duplicated ballot detected: ${doubled.ok ? 'NOT detected' : 'detected'}. Demonstrated.`,
-          `Property: proof soundness. A bit-proof response replaced with 1 detected: ${malformed.ok ? 'NOT detected' : 'detected'}. Demonstrated.`,
-          `Property: threshold. One trustee decrypting alone returned ${alone === null ? 'no plaintext' : String(alone)}. ${alone === null ? 'Demonstrated.' : 'This sample leaked a plaintext and the check failed.'}`,
-          'Lifecycle skips and draft casts are rejected by the host. That check is in the HTTP rehearsal, not in this synthetic transcript.',
-          'Assumption: the voter device showed the choice that was encrypted. A lying device is caught by cast-or-challenge, not by this transcript check.',
-          'Unresolved: coercion. This lab does not claim coercion resistance. Conflicting ledger histories are detected by the host qualification, not by this button.',
-        ].join('\n\n'));
-      }}>Run synthetic attacks</button>
-      {out ? <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{out}</pre> : <p className="text-sm text-ink-faint">No experiment yet.</p>}
+      <p className="text-sm text-ink-muted">The host builds a synthetic transcript in memory. It does not open an election directory. These checks are demonstrations, not formal proofs. Coercion resistance is unresolved.</p>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={busy} onClick={() => {
+        setBusy(true);
+        api<{ passed: boolean; formallyVerified: boolean; coercionResistant: boolean; tally: number[]; checks: { property: string; detail: string; passed: boolean }[] }>('/api/adversary/run', {
+          method: 'POST',
+          body: JSON.stringify({ scenario: 'suite' }),
+        }).then((body) => {
+          setOut([
+            `Passed: ${body.passed}. Formally verified: ${body.formallyVerified}. Coercion resistant: ${body.coercionResistant}.`,
+            `Synthetic tally: ${body.tally.join(', ')}.`,
+            ...body.checks.map((check) => `${check.passed ? 'ok' : 'FAIL'} ${check.property}: ${check.detail}`),
+          ].join('\n'));
+        }).catch((err: unknown) => {
+          setOut(`Adversary run failed closed: ${err instanceof Error ? err.message : String(err)}`);
+        }).finally(() => setBusy(false));
+      }}>{busy ? 'Running…' : 'Run synthetic attacks'}</button>
+      <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{out}</pre>
     </div>
   );
 }

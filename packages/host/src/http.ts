@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { ElectionHost, type CastBodyIn } from './service.ts';
 import type { Phase } from './lifecycle.ts';
 import { handleResearch } from './research-http.ts';
+import { handleAdversary } from './adversary-http.ts';
 
 const VERSION = '0.1.0';
 
@@ -46,6 +47,11 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
         const bodyText = req.method === 'POST' ? await readBody(req) : null;
         const research = handleResearch(req.method ?? 'GET', url, bodyText);
         return send(res, research.status, research.body);
+      }
+      if (url.pathname.startsWith('/api/adversary/')) {
+        const bodyText = req.method === 'POST' ? await readBody(req) : null;
+        const attack = handleAdversary(req.method ?? 'GET', url, bodyText);
+        return send(res, attack.status, attack.body);
       }
       if (req.method === 'GET' && url.pathname === '/api/elections') return send(res, 200, host.list());
       if (req.method === 'POST' && url.pathname === '/api/elections') {
