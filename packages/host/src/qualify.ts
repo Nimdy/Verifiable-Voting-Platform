@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,6 +22,7 @@ const check = (name: string, fn: () => void) => {
 const dir = mkdtempSync(path.join(tmpdir(), 'vvp-host-'));
 const host = new ElectionHost(dir);
 
+try {
 check('illegal phase skip is rejected', () => {
   assert.throws(() => assertTransition('draft', 'casting'), /illegal transition/);
 });
@@ -34,7 +35,7 @@ check('merkle inclusion round-trip and a mutated leaf fails', () => {
   assert.equal(verifyInclusion(Uint8Array.of(4), 1, proof, root, leaves.length), false);
 });
 
-const election = host.create({
+const election = await host.create({
   contest: 'Club chair',
   candidates: ['Ada', 'Grace'],
   trustees: 3,
@@ -148,19 +149,40 @@ check('reopening the durable board keeps the root', () => {
 });
 
 host.transition(election.id, 'tallying');
-const tally = host.tally(election.id);
+await host.stopTrustees(election.id);
+const restored = await host.restoreTrustees(election.id);
+check('restarted trustee processes reload their own shares', () => {
+  assert.equal(restored.length, 3);
+  assert.equal(restored.every((row) => row.finalized && row.holdsJointSecret === false), true);
+});
+await host.retireTrustee(election.id, 1);
+const tally = await host.tally(election.id);
 check('threshold tally matches the plaintext choices and verifies', () => {
   assert.deepEqual(tally.results, [2, 1]);
   assert.equal(tally.ok, true);
   assert.equal(tally.transcriptJson.includes(creds[0]!.secret.toString(10)), false);
+  const body = JSON.parse(tally.transcriptJson) as { decShares: { trusteeIndex: number }[] };
+  assert.deepEqual(body.decShares.map((row) => row.trusteeIndex).sort((a, b) => a - b), [2, 3]);
 });
 
-const trusteeShare = readFileSync(path.join(dir, election.id, 'trustee.sqlite')).toString('latin1');
 const boardFile = readFileSync(path.join(dir, election.id, 'board.sqlite')).toString('latin1');
-check('board file does not contain a trustee share', () => {
-  const shareLine = trusteeShare.match(/[1-9][0-9]{20,}/);
-  assert.ok(shareLine, 'expected a share decimal in the trustee store');
-  assert.equal(boardFile.includes(shareLine[0]!), false);
+const ceremonyFile = readFileSync(path.join(dir, election.id, 'trustees-public.json'), 'utf8');
+const dkgFile = readFileSync(path.join(dir, election.id, 'dkg-public.json'), 'utf8');
+const coordinatorFile = readFileSync(path.join(dir, election.id, 'coordinator.key'), 'utf8');
+check('the host records do not contain a trustee share', () => {
+  const shares = readdirSync(path.join(dir, election.id, 'trustees')).map((name) => {
+    const parsed = JSON.parse(readFileSync(path.join(dir, election.id, 'trustees', name, 'share.json'), 'utf8')) as { share: string };
+    return parsed.share;
+  });
+  assert.equal(shares.length, 3);
+  assert.equal(existsSync(path.join(dir, election.id, 'trustee.sqlite')), false);
+  for (const share of shares) {
+    assert.equal(boardFile.includes(share), false, 'board file');
+    assert.equal(ceremonyFile.includes(share), false, 'public ceremony');
+    assert.equal(dkgFile.includes(share), false, 'dkg transcript');
+    assert.equal(tally.transcriptJson.includes(share), false, 'published transcript');
+    assert.equal(coordinatorFile.includes(share), false, 'coordinator key');
+  }
 });
 
 const outJson = path.join(dir, 'transcript.json');
@@ -205,7 +227,7 @@ check('conflicting signed roots are detected', () => {
   assert.equal(conflictingHistory(a, a), false);
 });
 
-const gov = host.create({ contest: 'Treasury', candidates: ['Spend', 'Save'], trustees: 1, threshold: 1, profile: 'governance' });
+const gov = await host.create({ contest: 'Treasury', candidates: ['Spend', 'Save'], trustees: 1, threshold: 1, profile: 'governance' });
 host.transition(gov.id, 'registration');
 const member = issueCredential();
 const [tok] = host.enroll(gov.id, ['member']);
@@ -222,7 +244,10 @@ check('governance vote is public and a second vote is rejected', () => {
   assert.equal(g.secretBallot, false);
 });
 
-rmSync(dir, { recursive: true, force: true });
+} finally {
+  await host.closeTrustees();
+  rmSync(dir, { recursive: true, force: true });
+}
 if (failed) {
   console.error(`${failed} qualification check(s) failed`);
   process.exit(1);

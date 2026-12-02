@@ -60,7 +60,8 @@ try {
   const status = await call('GET', '/api/status');
   check('single-process host discloses its shared trust boundary', () => {
     assert.equal(status.json.trustBoundary, 'shared-host');
-    assert.match(String(status.json.trustBoundaryNote), /one address space/);
+    assert.match(String(status.json.trustBoundaryNote), /does not hold trustee shares/);
+    assert.match(String(status.json.trustBoundaryNote), /not independent trust boundaries/);
     assert.equal(status.json.softwareIndependent, false);
     assert.equal(status.json.electionGuardProfile, 'not-implemented');
   });
@@ -172,6 +173,7 @@ try {
   check('second governance vote is refused', () => assert.match(String(again.json.error), /already voted/));
 } finally {
   await server.close();
+  await host.closeTrustees();
   rmSync(dir, { recursive: true, force: true });
 }
 

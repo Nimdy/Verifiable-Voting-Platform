@@ -1,7 +1,7 @@
-// Election host. Registrar, trustee, and bulletin stores are separate files.
-// Casting accepts only a signed ciphertext ballot. It does not take a plaintext
-// choice. The registrar never receives a credential secret in voter-contributed
-// mode, which is the only mode this host exposes.
+// Election host. Casting accepts only a signed ciphertext ballot. It does not
+// take a plaintext choice. Trustee shares stay in separate trustee processes.
+// This process holds the board signing key and a coordinator key that can
+// request decryption. On one machine those processes share a kernel.
 
 import { mkdirSync, readdirSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
@@ -14,10 +14,14 @@ import {
   pointFromHex, pointToHex, scalarFromDecimal, type Point,
 } from '../../../reference/src/group.ts';
 import {
-  addCiphertexts, decryptionShare, discreteLog, type Ciphertext,
+  addCiphertexts, discreteLog, type Ciphertext,
 } from '../../../reference/src/elgamal.ts';
-import { verifyBit, verifyDecryption, verifySumEqual, proveDecryption, type BitProof, type SumProof } from '../../../reference/src/proofs.ts';
-import { combineShares, dkg, type KeySetup } from '../../../reference/src/threshold.ts';
+import { verifyBit, verifySumEqual, type BitProof, type SumProof } from '../../../reference/src/proofs.ts';
+import { combineShares } from '../../../reference/src/threshold.ts';
+import {
+  collectDecryptionShares, ensureLive, establishTrustees, loadCoordinator, readPublicTrustees,
+  retireIndex, stopLive, trusteeHealth, type LiveTrustee,
+} from './remote-trustees.ts';
 import { verifySig, sign, type Signature, type Credential } from '../../../reference/src/credentials.ts';
 import { boardBytes, electionContext, signingBytes } from '../../../reference/src/codec.ts';
 import { BulletinBoard } from '../../../reference/src/bulletin.ts';
@@ -119,6 +123,8 @@ export function ballotIdOf(enc: { a: Point; b: Point }[]): string {
 }
 
 export class ElectionHost {
+  private readonly sessions = new Map<string, LiveTrustee[]>();
+
   constructor(readonly dataDir: string) {
     mkdirSync(dataDir, { recursive: true });
   }
@@ -128,55 +134,72 @@ export class ElectionHost {
     return path.join(this.dataDir, id);
   }
 
-  create(input: ManifestIn): PublicElection {
+  async create(input: ManifestIn): Promise<PublicElection> {
     const m = Manifest.parse(input);
     const id = randomBytes(8).toString('hex');
     const dir = path.join(this.dataDir, id);
     mkdirSync(dir, { recursive: true });
-    const keys = dkg(m.trustees, m.threshold);
-    const board = new DurableBoard(path.join(dir, 'board.sqlite'));
-    board.setMeta('contest', m.contest);
-    board.setMeta('candidates', JSON.stringify(m.candidates));
-    board.setMeta('profile', m.profile);
-    board.setMeta('selectionLimit', String(m.selectionLimit));
-    board.setMeta('trustees', String(m.trustees));
-    board.setMeta('threshold', String(m.threshold));
-    board.setMeta('phase', 'draft');
-    board.setMeta('publicKey', pointToHex(keys.publicKey));
-    board.setMeta('commitments', JSON.stringify(keys.commitments.map(pointToHex)));
-    board.setMeta('roll', '[]');
-    board.setMeta('pending', '[]');
-    board.setMeta('weights', '{}');
-    const reg = new DatabaseSync(path.join(dir, 'registrar.sqlite'));
-    reg.exec('CREATE TABLE voters (voter_id TEXT PRIMARY KEY, pickup_hash TEXT NOT NULL, credential_pub TEXT)');
-    reg.close();
-    const tr = new DatabaseSync(path.join(dir, 'trustee.sqlite'));
-    tr.exec('CREATE TABLE shares (idx INTEGER PRIMARY KEY, share TEXT NOT NULL, vk TEXT NOT NULL)');
-    const ins = tr.prepare('INSERT INTO shares (idx, share, vk) VALUES (?, ?, ?)');
-    for (const t of keys.trustees) ins.run(t.index, t.share.toString(10), pointToHex(t.verificationKey));
-    tr.close();
-    board.close();
+    const session = await establishTrustees(dir, m.trustees, m.threshold);
+    this.sessions.set(id, session.live);
+    try {
+      const board = new DurableBoard(path.join(dir, 'board.sqlite'));
+      board.setMeta('contest', m.contest);
+      board.setMeta('candidates', JSON.stringify(m.candidates));
+      board.setMeta('profile', m.profile);
+      board.setMeta('selectionLimit', String(m.selectionLimit));
+      board.setMeta('trustees', String(m.trustees));
+      board.setMeta('threshold', String(m.threshold));
+      board.setMeta('phase', 'draft');
+      board.setMeta('publicKey', session.record.publicKey);
+      board.setMeta('commitments', JSON.stringify(session.record.jointCommitments));
+      board.setMeta('roll', '[]');
+      board.setMeta('pending', '[]');
+      board.setMeta('weights', '{}');
+      const reg = new DatabaseSync(path.join(dir, 'registrar.sqlite'));
+      reg.exec('CREATE TABLE voters (voter_id TEXT PRIMARY KEY, pickup_hash TEXT NOT NULL, credential_pub TEXT)');
+      reg.close();
+      board.close();
+    } catch (err) {
+      await stopLive(session.live);
+      this.sessions.delete(id);
+      throw err;
+    }
     return this.public(id);
+  }
+
+  /** Stop the trustees this process started. Their sealed shares stay in their directories. */
+  async closeTrustees(): Promise<void> {
+    const running = [...this.sessions.values()].flat();
+    this.sessions.clear();
+    await stopLive(running);
+  }
+
+  /** Kill the live trustees for one election without retiring them, so a later tally restarts them. */
+  async stopTrustees(id: string): Promise<void> {
+    const live = this.sessions.get(id) ?? [];
+    await stopLive(live);
+    this.sessions.set(id, []);
+  }
+
+  /** Start any non-retired trustee whose process is not running. */
+  async restoreTrustees(id: string): Promise<{ index: number; finalized: boolean; holdsJointSecret: boolean }[]> {
+    const record = readPublicTrustees(this.dir(id));
+    const live = await ensureLive(record, this.sessions.get(id) ?? []);
+    this.sessions.set(id, live);
+    return trusteeHealth(live);
+  }
+
+  /** Disqualify one trustee. A later restore does not start it again. */
+  async retireTrustee(id: string, index: number): Promise<void> {
+    retireIndex(this.dir(id), index);
+    const live = this.sessions.get(id) ?? [];
+    const row = live.find((item) => item.index === index);
+    if (row) await stopLive([row]);
+    this.sessions.set(id, live.filter((item) => item.index !== index));
   }
 
   private openBoard(id: string): DurableBoard {
     return new DurableBoard(path.join(this.dir(id), 'board.sqlite'));
-  }
-
-  private keys(id: string): KeySetup {
-    const board = this.openBoard(id);
-    const commitments = (JSON.parse(board.getMeta('commitments')!) as string[]).map(pt);
-    const threshold = Number(board.getMeta('threshold'));
-    board.close();
-    const tr = new DatabaseSync(path.join(this.dir(id), 'trustee.sqlite'));
-    const rows = tr.prepare('SELECT idx, share, vk FROM shares ORDER BY idx').all() as { idx: number; share: string; vk: string }[];
-    tr.close();
-    return {
-      publicKey: commitments[0]!,
-      commitments,
-      threshold,
-      trustees: rows.map((r) => ({ index: r.idx, share: scalarFromDecimal(r.share), verificationKey: pt(r.vk) })),
-    };
   }
 
   list(): PublicElection[] {
@@ -363,7 +386,7 @@ export class ElectionHost {
     return out;
   }
 
-  tally(id: string): { results: number[]; ok: boolean; transcriptJson: string } {
+  async tally(id: string): Promise<{ results: number[]; ok: boolean; transcriptJson: string }> {
     const board = this.openBoard(id);
     try {
       if (board.getMeta('phase') !== 'tallying' && board.getMeta('phase') !== 'published') {
@@ -372,13 +395,18 @@ export class ElectionHost {
       if (board.getMeta('profile') === 'governance') throw new Error('governance tally is a public weight sum');
       const existing = board.getMeta('tally');
       if (existing) return JSON.parse(existing) as { results: number[]; ok: boolean; transcriptJson: string };
-      const keys = this.keys(id);
+      const record = readPublicTrustees(this.dir(id));
+      const live = await ensureLive(record, this.sessions.get(id) ?? []);
+      this.sessions.set(id, live);
       const candidates = JSON.parse(board.getMeta('candidates')!) as string[];
       const contest = board.getMeta('contest')!;
       const limit = Number(board.getMeta('selectionLimit'));
+      const threshold = Number(board.getMeta('threshold'));
       const roll = (JSON.parse(board.getMeta('roll')!) as string[]).map(pt);
       const ballotsIn = this.stored(board);
-      const ctx = electionContext(contest, keys.publicKey, candidates);
+      const publicKey = pt(record.publicKey);
+      const commitments = record.jointCommitments.map(pt);
+      const ctx = electionContext(contest, publicKey, candidates);
       const prepared = ballotsIn.map((b) => selectionFrom(b));
       const ballots: BallotEntry[] = prepared.map((e, i) => ({
         voter: `ballot-${i + 1}`,
@@ -387,20 +415,15 @@ export class ElectionHost {
         sig: e.sig,
       }));
       const aggregates = candidates.map((_, j) => addCiphertexts(ballots.map((b) => b.selection.enc[j]!)));
-      const participating = keys.trustees.slice(0, keys.threshold);
-      const decShares = participating.map((t) => {
-        const shares = aggregates.map((agg) => decryptionShare(agg.a, t.share));
-        const proofs = aggregates.map((agg, j) => proveDecryption(agg.a, t.verificationKey, shares[j]!, t.share));
-        return { trusteeIndex: t.index, shares, proofs };
-      });
+      const decShares = await collectDecryptionShares(live, record, loadCoordinator(this.dir(id)), aggregates, threshold);
       const results = aggregates.map((agg, j) => {
         const combined = combineShares(decShares.map((ds) => ({ index: ds.trusteeIndex, d: ds.shares[j]! })));
         return discreteLog(agg.b.subtract(combined), ballots.length * limit);
       });
       const transcript: Transcript = {
         contest, candidates, numVoters: ballots.length, selectionLimit: limit, eligibleRoll: roll,
-        publicKey: keys.publicKey, commitments: keys.commitments, trustees: keys.trustees.length,
-        threshold: keys.threshold, ballots, boardRoot: board.root(), aggregates, decShares, results,
+        publicKey, commitments, trustees: Number(board.getMeta('trustees')),
+        threshold, ballots, boardRoot: board.root(), aggregates, decShares, results,
       };
       // The host board order is cast order. verifyTranscript rebuilds the Merkle
       // root from ballots sorted by credential. Re-append is not how the live
@@ -421,7 +444,7 @@ export class ElectionHost {
   }
 
   trusteesPublic(id: string): { index: number; verificationKey: string }[] {
-    return this.keys(id).trustees.map((t) => ({ index: t.index, verificationKey: pointToHex(t.verificationKey) }));
+    return readPublicTrustees(this.dir(id)).verificationKeys;
   }
 
   boardView(id: string): { size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[]; signed: SignedRoot } {

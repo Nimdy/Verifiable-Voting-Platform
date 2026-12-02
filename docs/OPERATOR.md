@@ -41,7 +41,7 @@ npx --prefix reference tsx reference/scripts/check-rust-bit.mts
 
 ## Run
 
-Use an empty data directory. `board.sqlite` contains the board operator's signing secret. Do not publish that file. Trustee shares live in `trustee.sqlite` beside it. This process can read both. File and API separation is not a separate machine.
+Use an empty data directory. `board.sqlite` contains the board operator's signing secret. Do not publish that file. `coordinator.key` can request decryption and is not a trustee share. Trustee shares live in each trustee directory, written by that process. A development host on this machine can still read those files because the processes share a kernel. That is not a separate machine.
 
 ```bash
 mkdir -p /tmp/vvp-demo

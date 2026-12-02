@@ -37,14 +37,14 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
           docker: 'untested-on-this-machine',
           externalReview: 'not-done',
           trustBoundary: 'shared-host',
-          trustBoundaryNote: 'This process holds the board signing key and every trustee share in one address space. Separate files on one machine are not independent trust boundaries.',
+          trustBoundaryNote: 'This process holds the board signing key and a coordinator key that can request decryption. It does not hold trustee shares. Trustee processes on this machine share the kernel, so a host administrator can still read their files. Separate files on one machine are not independent trust boundaries.',
           disclaimer: 'Digital-only voting does not achieve software independence and is not for binding government elections.',
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/elections') return send(res, 200, host.list());
       if (req.method === 'POST' && url.pathname === '/api/elections') {
         const body = JSON.parse(await readBody(req) || '{}');
-        return send(res, 201, host.create(body));
+        return send(res, 201, await host.create(body));
       }
       if (parts[0] === 'api' && parts[1] === 'elections' && parts[2]) {
         const id = parts[2];
@@ -76,7 +76,7 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
           host.spoil(id, body.ballotId);
           return send(res, 200, { spoiled: true });
         }
-        if (req.method === 'POST' && action === 'tally') return send(res, 200, host.tally(id));
+        if (req.method === 'POST' && action === 'tally') return send(res, 200, await host.tally(id));
         if (req.method === 'GET' && action === 'trustees') return send(res, 200, host.trusteesPublic(id));
         if (req.method === 'GET' && action === 'board') return send(res, 200, host.boardView(id));
         if (req.method === 'GET' && action === 'acceptance' && parts[4]) {
@@ -91,7 +91,7 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
           return send(res, 200, host.paperAudit(id, body.paperCounts));
         }
         if (req.method === 'GET' && action === 'transcript') {
-          const tally = host.tally(id);
+          const tally = await host.tally(id);
           if (url.searchParams.get('download') === '1') {
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="transcript.json"' });
             return res.end(tally.transcriptJson);
