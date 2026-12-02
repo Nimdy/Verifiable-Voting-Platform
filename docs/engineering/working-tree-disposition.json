@@ -154,7 +154,7 @@
       "milestone": "M1",
       "baselineStatus": "verified",
       "workingTreeStatus": "implemented",
-      "evidence": "In-process Feldman VSS. Joint secret is not returned. Not a networked DKG. Threshold tally test passed."
+      "evidence": "2026-12-02: packages/roles runs Pedersen/GJKR DKG in separate OS processes and decrypts without returning the scalar. That implementation is TypeScript, not Rust. The Rust crate still has no DKG. One kernel is a shared host trust boundary."
     },
     {
       "number": 20,
@@ -298,7 +298,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "In-process 2-of-3 tally returned [2, 1] and the transcript verified. Not a multi-machine ceremony."
+      "evidence": "Host tally is still in-process and returned [2, 1]. packages/roles additionally decrypted a synthetic ciphertext with any two of three processes. The host pipeline is not wired to those processes. Not a multi-machine ceremony."
     },
     {
       "number": 38,

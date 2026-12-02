@@ -1,0 +1,14 @@
+{
+  "trustBoundary": "separate-machine",
+  "registrar": { "url": "http://10.0.0.11:8801" },
+  "casting": { "url": "http://10.0.0.12:8802" },
+  "coordinator": { "url": "http://10.0.0.13:8803" },
+  "board": { "url": "http://10.0.0.14:8804" },
+  "witness": { "url": "http://10.0.0.15:8805" },
+  "verifier": { "url": "http://10.0.0.16:8806" },
+  "trustees": [
+    { "url": "http://10.0.0.21:8811" },
+    { "url": "http://10.0.0.22:8811" },
+    { "url": "http://10.0.0.23:8811" }
+  ]
+}

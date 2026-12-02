@@ -30,12 +30,26 @@ The baseline matrix in `completion-matrix.json` is frozen at that commit. Curren
 ## Not done
 
 - pnpm/Turborepo monorepo (#12).
-- Networked DKG, PostgreSQL board, ElectionGuard vectors, fuzzing, EIP-712, chain anchors, Arlo execution.
-- Docker. `Dockerfile` and `docker-compose.yml` exist and were not run.
+- PostgreSQL board, ElectionGuard vectors, fuzzing, EIP-712, chain anchors, Arlo execution.
+- Docker. `Dockerfile` and `docker-compose.yml` exist and were not run. Docker Desktop's engine was reachable on 2026-12-02; the repo image was not built.
 - External review (#54), signed release (#55), real pilot (#56).
 - wasm-bindgen bindings (#22).
 - Distributed Selene (#72).
 - Hierarchical ballots are still the reference module only (#59).
+- Rust Pedersen DKG. The process split below is TypeScript.
+- Registrar, casting, bulletin board, and verifier are not yet separate processes. The single-process host remains the election path.
+
+## 2026-12-02 — process-separated Pedersen DKG
+
+`packages/roles` runs Pedersen 1991 DKG with Feldman VSS and the GJKR commit-then-reveal round. Each dealer samples its own polynomial. The joint scalar is not assembled. A complaint opens the disputed evaluation: a matching opening that equals the received share removes the complainant; a matching opening that differs is adopted; a mismatch removes the dealer. `npm test` in `packages/roles` passed, including a 2-of-3 decryption by trustees 2 and 3, a one-trustee failure, repair, disqualification, and a false complaint.
+
+Three OS processes on this kernel performed the same ceremony over HTTP. `POST /share` returned 403. An unauthenticated decrypt returned 401. Decryption responses and the coordinator transcript did not contain the scalar shares or the reconstructed joint scalar. A restarted process decrypted again from its own `share.json`. A dealer that defended a bad share was excluded and wrote no share file. The health report says separate directories on one kernel are a shared host trust boundary. `deploy.separate-hosts.example.json` parses; a loopback deployment labeled `separate-machine` is refused. This was not run on separate machines.
+
+`packages/host` still holds every share in one process. `GET /api/status` now says so. Host `npm test` passed after that disclosure.
+
+RFC 6962 consistency proofs for the 7-leaf example (`PROOF(3)=[c,d,g,l]`, `PROOF(4)=[l]`, `PROOF(6)=[i,j,k]`) verified with the RFC 9162 checker. A mutated proof failed. A signed acceptance whose hash is absent from the published leaves is detected. A second witness key signed a checkpoint and a reused board key was refused. SHA-256 collision resistance is an assumption, not a proof.
+
+Lean 4.16.0 is installed through elan. No proof has been checked yet.
 
 ## Servers left running
 

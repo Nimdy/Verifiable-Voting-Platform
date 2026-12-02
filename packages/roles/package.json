@@ -1,0 +1,19 @@
+{
+  "name": "@vvp/roles",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Separately operable registrar, board, casting, trustee, and verifier roles. A single host still shares an OS trust boundary.",
+  "scripts": {
+    "test": "tsx src/qualify.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "^1.2.1",
+    "@noble/curves": "^1.7.0",
+    "@noble/hashes": "^1.6.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

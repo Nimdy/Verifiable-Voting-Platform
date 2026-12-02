@@ -57,6 +57,13 @@ function castBody(el: { contest: string; candidates: string[]; publicKey: string
 try {
   const health = await call('GET', '/api/health');
   check('health', () => assert.equal(health.json.ok, true));
+  const status = await call('GET', '/api/status');
+  check('single-process host discloses its shared trust boundary', () => {
+    assert.equal(status.json.trustBoundary, 'shared-host');
+    assert.match(String(status.json.trustBoundaryNote), /one address space/);
+    assert.equal(status.json.softwareIndependent, false);
+    assert.equal(status.json.electionGuardProfile, 'not-implemented');
+  });
 
   const created = await call('POST', '/api/elections', {
     contest: 'HTTP chair', candidates: ['Ada', 'Grace'], trustees: 3, threshold: 2, profile: 'society',

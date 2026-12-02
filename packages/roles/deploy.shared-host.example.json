@@ -1,0 +1,14 @@
+{
+  "trustBoundary": "shared-host",
+  "registrar": { "url": "http://127.0.0.1:8801" },
+  "casting": { "url": "http://127.0.0.1:8802" },
+  "coordinator": { "url": "http://127.0.0.1:8803" },
+  "board": { "url": "http://127.0.0.1:8804" },
+  "witness": { "url": "http://127.0.0.1:8805" },
+  "verifier": { "url": "http://127.0.0.1:8806" },
+  "trustees": [
+    { "url": "http://127.0.0.1:8811" },
+    { "url": "http://127.0.0.1:8812" },
+    { "url": "http://127.0.0.1:8813" }
+  ]
+}

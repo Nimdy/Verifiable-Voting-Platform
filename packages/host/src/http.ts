@@ -36,6 +36,8 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
           rustProfile: 'vvp-ristretto-1',
           docker: 'untested-on-this-machine',
           externalReview: 'not-done',
+          trustBoundary: 'shared-host',
+          trustBoundaryNote: 'This process holds the board signing key and every trustee share in one address space. Separate files on one machine are not independent trust boundaries.',
           disclaimer: 'Digital-only voting does not achieve software independence and is not for binding government elections.',
         });
       }

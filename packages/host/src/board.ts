@@ -171,9 +171,157 @@ export class DurableBoard {
   close(): void {
     this.db.close();
   }
+
+  /** Signed promise that a ballot hash will be in the public log. Not a proof of the plaintext. */
+  accept(nullifier: string, sortKey: string, payload: Uint8Array): { hash: string; sigHex: string; signerPubHex: string } {
+    if (this.frozen) throw new Error('board is frozen');
+    if (!/^[0-9a-f]{64}$/.test(nullifier)) throw new Error('nullifier must be 32-byte hex');
+    const hash = bytesToHex(sha256(payload));
+    this.db.exec('BEGIN');
+    try {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS nullifiers (id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS staged (
+          hash TEXT PRIMARY KEY,
+          sort_key TEXT NOT NULL,
+          payload BLOB NOT NULL
+        );
+      `);
+      this.db.prepare('INSERT INTO nullifiers (id) VALUES (?)').run(nullifier);
+      this.db.prepare('INSERT INTO staged (hash, sort_key, payload) VALUES (?, ?, ?)').run(hash, sortKey, payload);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err instanceof Error && /UNIQUE/i.test(err.message) ? new Error('duplicate nullifier') : err;
+    }
+    const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
+    const sig = ed25519.sign(msg, this.signerSecret);
+    return { hash, sigHex: bytesToHex(sig), signerPubHex: bytesToHex(this.signerPub) };
+  }
+
+  static verifyAcceptance(hash: string, sigHex: string, signerPubHex: string): boolean {
+    const msg = new TextEncoder().encode(`vvp-accept-v1|${hash}`);
+    return ed25519.verify(hexToBytes(sigHex), msg, hexToBytes(signerPubHex));
+  }
+
+  /** Publish staged ballots in sort-key order. Arrival order is not the public order. */
+  publishStaged(): number {
+    if (this.frozen) throw new Error('board is frozen');
+    if (this.size() !== 0) throw new Error('public log already has entries');
+    const rows = this.db.prepare('SELECT payload FROM staged ORDER BY sort_key, hash').all() as { payload: Uint8Array }[];
+    for (const row of rows) {
+      const payload = row.payload instanceof Uint8Array ? row.payload : new Uint8Array(row.payload);
+      this.append(payload);
+    }
+    return rows.length;
+  }
 }
 
 /** Two signed roots that disagree at the same size are a conflicting history. */
 export function conflictingHistory(a: SignedRoot, b: SignedRoot): boolean {
   return a.seq === b.seq && a.root !== b.root;
+}
+
+function largestPowerOfTwoLessThan(n: number): number {
+  let k = 1;
+  while (k * 2 < n) k *= 2;
+  return k;
+}
+
+/**
+ * RFC 6962 §2.1.2 consistency proof between a prefix of `m` leaves and the
+ * full list. Generation follows SUBPROOF in that section. It does not prove
+ * SHA-256 collision resistance.
+ */
+export function consistencyProof(items: Uint8Array[], m: number): string[] {
+  const n = items.length;
+  if (!Number.isInteger(m) || m < 1 || m > n) throw new Error('consistency size out of range');
+  if (m === n) return [];
+  return subproof(items, m, true).map((h) => bytesToHex(h));
+}
+
+function subproof(slice: Uint8Array[], m: number, b: boolean): Uint8Array[] {
+  const n = slice.length;
+  if (m === n) return b ? [] : [merkleHash(slice)];
+  const k = largestPowerOfTwoLessThan(n);
+  if (m <= k) return [...subproof(slice.slice(0, k), m, b), merkleHash(slice.slice(k))];
+  return [...subproof(slice.slice(k), m - k, false), merkleHash(slice.slice(0, k))];
+}
+
+/**
+ * RFC 6962 consistency check. `oldRoot` is the root of the first `oldSize`
+ * leaves. A proof that rebuilds a different new root is a conflicting history
+ * or a truncation, within the collision resistance of SHA-256.
+ */
+/**
+ * Check an RFC 6962 §2.1.2 consistency proof.
+ *
+ * The walk is the one in RFC 9162 §2.1.4.2, which is the published checker
+ * for proofs produced by RFC 6962 §2.1.2. A passing check means the new root
+ * commits to a list that starts with the old list, within SHA-256 collision
+ * resistance. It is not a proof that SHA-256 is collision resistant.
+ */
+export function verifyConsistency(oldSize: number, newSize: number, oldRoot: string, newRoot: string, proof: string[]): boolean {
+  if (!Number.isInteger(oldSize) || !Number.isInteger(newSize) || oldSize < 1 || newSize < oldSize) return false;
+  if (!/^[0-9a-f]{64}$/.test(oldRoot) || !/^[0-9a-f]{64}$/.test(newRoot)) return false;
+  if (oldSize === newSize) return proof.length === 0 && oldRoot === newRoot;
+  if (proof.length === 0) return false;
+  const nodes = [...proof];
+  for (const node of nodes) if (!/^[0-9a-f]{64}$/.test(node)) return false;
+  // When the old tree is a complete binary tree, the old root is itself the first proof node.
+  if ((oldSize & (oldSize - 1)) === 0) nodes.unshift(oldRoot);
+  let fn = oldSize - 1;
+  let sn = newSize - 1;
+  while ((fn & 1) === 1) {
+    fn >>= 1;
+    sn >>= 1;
+  }
+  let fr = nodes[0]!;
+  let sr = nodes[0]!;
+  for (const node of nodes.slice(1)) {
+    if (sn === 0) return false;
+    if ((fn & 1) === 1 || fn === sn) {
+      fr = bytesToHex(sha256(concatBytes(NODE, hexToBytes(node), hexToBytes(fr))));
+      sr = bytesToHex(sha256(concatBytes(NODE, hexToBytes(node), hexToBytes(sr))));
+      while ((fn & 1) === 0 && fn !== 0) {
+        fn >>= 1;
+        sn >>= 1;
+      }
+    } else {
+      sr = bytesToHex(sha256(concatBytes(NODE, hexToBytes(sr), hexToBytes(node))));
+    }
+    fn >>= 1;
+    sn >>= 1;
+  }
+  return sn === 0 && fr === oldRoot && sr === newRoot;
+}
+
+export interface WitnessedRoot {
+  seq: number;
+  root: string;
+  sigHex: string;
+  witnessPubHex: string;
+}
+
+/** A second key signs the same checkpoint. The witness is not the board operator. */
+export function signWitness(root: SignedRoot, anchoredAt: string, witnessSecret: Uint8Array): WitnessedRoot {
+  const pub = ed25519.getPublicKey(witnessSecret);
+  const witnessPubHex = bytesToHex(pub);
+  if (witnessPubHex === root.signerPubHex) throw new Error('witness key must differ from the board signing key');
+  const msg = new TextEncoder().encode(`vvp-witness-root-v1|${root.seq}|${root.root}|${anchoredAt}`);
+  return { seq: root.seq, root: root.root, sigHex: bytesToHex(ed25519.sign(msg, witnessSecret)), witnessPubHex };
+}
+
+export function verifyWitness(witnessed: WitnessedRoot, anchoredAt: string): boolean {
+  const msg = new TextEncoder().encode(`vvp-witness-root-v1|${witnessed.seq}|${witnessed.root}|${anchoredAt}`);
+  return ed25519.verify(hexToBytes(witnessed.sigHex), msg, hexToBytes(witnessed.witnessPubHex));
+}
+
+/**
+ * A signed acceptance whose hash is missing from the published leaves is
+ * public evidence of omission. The acceptance does not reveal the plaintext.
+ */
+export function acceptedButOmitted(hash: string, sigHex: string, signerPubHex: string, leaves: Uint8Array[]): boolean {
+  if (!DurableBoard.verifyAcceptance(hash, sigHex, signerPubHex)) return false;
+  return !leaves.some((leaf) => bytesToHex(sha256(leaf)) === hash);
 }
