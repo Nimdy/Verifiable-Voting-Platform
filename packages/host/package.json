@@ -1,0 +1,20 @@
+{
+  "name": "@vvp/host",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Local election host: phase kernel, durable bulletin board, role-separated stores. Not a certification. Not for binding government elections.",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "tsx src/qualify.ts && tsx src/http-qualify.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.7.0",
+    "@noble/hashes": "^1.6.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

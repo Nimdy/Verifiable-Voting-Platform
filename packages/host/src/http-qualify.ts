@@ -1,0 +1,172 @@
+/**
+ * HTTP rehearsal of one secret-ballot election and one public governance vote.
+ * The casting body is ciphertexts and proofs. It does not contain the choice.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { issueCredential, sign } from '../../../reference/src/credentials.ts';
+import { encryptSelection } from '../../../reference/src/election.ts';
+import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
+import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { utf8ToBytes } from '@noble/hashes/utils';
+import { ElectionHost, ballotIdOf, type CastBodyIn } from './service.ts';
+import { startServer } from './http.ts';
+
+const dir = mkdtempSync(path.join(tmpdir(), 'vvp-http-'));
+const host = new ElectionHost(dir);
+const server = await startServer(host, 0);
+const base = `http://127.0.0.1:${server.port}`;
+let failed = 0;
+
+async function call(method: string, urlPath: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+  const res = await fetch(base + urlPath, {
+    method,
+    headers: body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json() as Record<string, unknown>;
+  return { status: res.status, json };
+}
+
+function check(name: string, fn: () => void): void {
+  try { fn(); console.log('ok', name); }
+  catch (err) { failed++; console.error('FAIL', name, err instanceof Error ? err.message : err); }
+}
+
+function castBody(el: { contest: string; candidates: string[]; publicKey: string }, cred: ReturnType<typeof issueCredential>, choice: number): CastBodyIn {
+  const pk = pointFromHex(el.publicKey);
+  const { selection } = encryptSelection(pk, choice, el.candidates.length);
+  const ctx = electionContext(el.contest, pk, el.candidates);
+  const sig = sign(cred.secret, signingBytes(ctx, selection));
+  return {
+    credentialPub: pointToHex(cred.pub),
+    enc: selection.enc.map((c) => ({ a: pointToHex(c.a), b: pointToHex(c.b) })),
+    bitProofs: selection.bitProofs.map((p) => ({
+      T0g: pointToHex(p.T0g), T0h: pointToHex(p.T0h), T1g: pointToHex(p.T1g), T1h: pointToHex(p.T1h),
+      c0: p.c0.toString(10), c1: p.c1.toString(10), s0: p.s0.toString(10), s1: p.s1.toString(10),
+    })),
+    sumProof: { Tg: pointToHex(selection.sumProof.Tg), Th: pointToHex(selection.sumProof.Th), c: selection.sumProof.c.toString(10), s: selection.sumProof.s.toString(10) },
+    sigR: pointToHex(sig.R),
+    sigS: sig.s.toString(10),
+  };
+}
+
+try {
+  const health = await call('GET', '/api/health');
+  check('health', () => assert.equal(health.json.ok, true));
+
+  const created = await call('POST', '/api/elections', {
+    contest: 'HTTP chair', candidates: ['Ada', 'Grace'], trustees: 3, threshold: 2, profile: 'society',
+  });
+  const id = created.json.id as string;
+  check('create is draft and not software-independent', () => {
+    assert.equal(created.status, 201);
+    assert.equal(created.json.phase, 'draft');
+    assert.equal(created.json.softwareIndependent, false);
+  });
+
+  const creds = [issueCredential(), issueCredential(), issueCredential()];
+  const early = castBody(created.json as { contest: string; candidates: string[]; publicKey: string }, creds[0]!, 0);
+  const refused = await call('POST', `/api/elections/${id}/cast`, early);
+  check('cast during draft is refused', () => {
+    assert.equal(refused.status, 400);
+    assert.match(String(refused.json.error), /only during casting/);
+    assert.equal('choice' in early, false);
+  });
+
+  await call('POST', `/api/elections/${id}/transition`, { to: 'registration' });
+  const roster = await call('POST', `/api/elections/${id}/roster`, { voterIds: ['ada', 'grace', 'linus'] });
+  const tokens = roster.json as unknown as { voterId: string; pickupToken: string }[];
+  for (let i = 0; i < creds.length; i++) {
+    const claimed = await call('POST', `/api/elections/${id}/claim`, {
+      voterId: tokens[i]!.voterId,
+      pickupToken: tokens[i]!.pickupToken,
+      credentialPub: pointToHex(creds[i]!.pub),
+    });
+    check(`claim ${tokens[i]!.voterId} returns no secret`, () => {
+      assert.equal(claimed.status, 200);
+      assert.equal(JSON.stringify(claimed.json).includes(creds[i]!.secret.toString(10)), false);
+    });
+  }
+
+  const registrar = readFileSync(path.join(dir, id, 'registrar.sqlite')).toString('latin1');
+  check('registrar file has no credential secret', () => {
+    for (const c of creds) assert.equal(registrar.includes(c.secret.toString(10)), false);
+  });
+
+  await call('POST', `/api/elections/${id}/transition`, { to: 'opening' });
+  await call('POST', `/api/elections/${id}/transition`, { to: 'casting' });
+  const pub = (await call('GET', `/api/elections/${id}`)).json as { contest: string; candidates: string[]; publicKey: string };
+  const choices = [0, 1, 0];
+  for (let i = 0; i < creds.length; i++) {
+    const body = castBody(pub, creds[i]!, choices[i]!);
+    const cast = await call('POST', `/api/elections/${id}/cast`, body);
+    check(`cast ${i} accepted without a choice field`, () => {
+      assert.equal(cast.status, 200, JSON.stringify(cast.json));
+      assert.equal('choice' in body, false);
+    });
+  }
+  const dup = await call('POST', `/api/elections/${id}/cast`, castBody(pub, creds[0]!, 1));
+  check('duplicate cast refused', () => assert.match(String(dup.json.error), /already voted/));
+
+  await call('POST', `/api/elections/${id}/transition`, { to: 'closed' });
+  await call('POST', `/api/elections/${id}/transition`, { to: 'tallying' });
+  const tally = await call('POST', `/api/elections/${id}/tally`, {});
+  check('threshold tally is [2, 1]', () => {
+    assert.deepEqual(tally.json.results, [2, 1]);
+    assert.equal(tally.json.ok, true);
+  });
+  const verify = await call('GET', `/api/elections/${id}/verify`);
+  check('host verify passes', () => assert.equal(verify.json.ok, true));
+
+  const transcript = await call('GET', `/api/elections/${id}/transcript`);
+  const outJson = path.join(dir, 'transcript.json');
+  writeFileSync(outJson, JSON.stringify(transcript.json));
+  const py = path.resolve(import.meta.dirname, '../../../verifier/.venv/bin/python');
+  const script = path.resolve(import.meta.dirname, '../../../verifier/vvp-verify-py/vvp_verify.py');
+  const pyRun = spawnSync(py, [script, outJson], { encoding: 'utf8' });
+  check('python verifier accepts the HTTP transcript', () => assert.equal(pyRun.status, 0, pyRun.stderr || pyRun.stdout));
+
+  await call('POST', `/api/elections/${id}/transition`, { to: 'published' });
+  const paper = await call('POST', `/api/elections/${id}/paper`, { paperCounts: [1, 2] });
+  check('flipped paper sample is not confirmed', () => {
+    assert.equal(paper.json.softwareIndependent, false);
+    assert.equal(paper.json.confirmed, false);
+  });
+
+  const gov = await call('POST', '/api/elections', {
+    contest: 'Treasury', candidates: ['Spend', 'Save'], trustees: 1, threshold: 1, profile: 'governance',
+  });
+  const gid = gov.json.id as string;
+  await call('POST', `/api/elections/${gid}/transition`, { to: 'registration' });
+  const member = issueCredential();
+  const grow = await call('POST', `/api/elections/${gid}/roster`, { voterIds: ['member'] });
+  const gtok = (grow.json as unknown as { voterId: string; pickupToken: string }[])[0]!;
+  await call('POST', `/api/elections/${gid}/claim`, {
+    voterId: gtok.voterId, pickupToken: gtok.pickupToken, credentialPub: pointToHex(member.pub),
+  });
+  await call('POST', `/api/elections/${gid}/transition`, { to: 'opening' });
+  await call('POST', `/api/elections/${gid}/transition`, { to: 'casting' });
+  const sig1 = sign(member.secret, utf8ToBytes(`vvp-gov-v1|${gid}|Treasury|1`));
+  const gcast = await call('POST', `/api/elections/${gid}/governance-cast`, {
+    voterId: 'member', choice: 1, credentialPub: pointToHex(member.pub), sigR: pointToHex(sig1.R), sigS: sig1.s.toString(10),
+  });
+  check('governance cast is accepted', () => assert.equal(gcast.status, 200, JSON.stringify(gcast.json)));
+  const sig0 = sign(member.secret, utf8ToBytes(`vvp-gov-v1|${gid}|Treasury|0`));
+  const again = await call('POST', `/api/elections/${gid}/governance-cast`, {
+    voterId: 'member', choice: 0, credentialPub: pointToHex(member.pub), sigR: pointToHex(sig0.R), sigS: sig0.s.toString(10),
+  });
+  check('second governance vote is refused', () => assert.match(String(again.json.error), /already voted/));
+} finally {
+  await server.close();
+  rmSync(dir, { recursive: true, force: true });
+}
+
+if (failed) {
+  console.error(`${failed} http check(s) failed`);
+  process.exit(1);
+}
+console.log('http rehearsal passed');

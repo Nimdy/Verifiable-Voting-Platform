@@ -34,6 +34,9 @@ venv/
 secrets/
 trustee-shares/
 
+# Host election state (board operator secret and trustee shares live here)
+data/
+
 # Logs & temp
 *.log
 npm-debug.log*

@@ -1,0 +1,208 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { issueCredential } from '../../../reference/src/credentials.ts';
+import { encryptSelection } from '../../../reference/src/election.ts';
+import { sign } from '../../../reference/src/credentials.ts';
+import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
+import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
+import { merkleHash, verifyInclusion, inclusionProof, conflictingHistory } from './board.ts';
+import { assertTransition } from './lifecycle.ts';
+import { ballotIdOf, ElectionHost, type CastBodyIn } from './service.ts';
+
+let failed = 0;
+const check = (name: string, fn: () => void) => {
+  try { fn(); console.log('ok', name); }
+  catch (err) { failed++; console.error('FAIL', name, err instanceof Error ? err.message : err); }
+};
+
+const dir = mkdtempSync(path.join(tmpdir(), 'vvp-host-'));
+const host = new ElectionHost(dir);
+
+check('illegal phase skip is rejected', () => {
+  assert.throws(() => assertTransition('draft', 'casting'), /illegal transition/);
+});
+
+check('merkle inclusion round-trip and a mutated leaf fails', () => {
+  const leaves = [Uint8Array.of(1, 2), Uint8Array.of(3), Uint8Array.of(9, 9, 9)];
+  const root = Buffer.from(merkleHash(leaves)).toString('hex');
+  const proof = inclusionProof(leaves, 1);
+  assert.equal(verifyInclusion(leaves[1]!, 1, proof, root, leaves.length), true);
+  assert.equal(verifyInclusion(Uint8Array.of(4), 1, proof, root, leaves.length), false);
+});
+
+const election = host.create({
+  contest: 'Club chair',
+  candidates: ['Ada', 'Grace'],
+  trustees: 3,
+  threshold: 2,
+  profile: 'society',
+});
+
+check('create starts in draft and refuses a direct cast', () => {
+  assert.equal(election.phase, 'draft');
+  assert.equal(election.softwareIndependent, false);
+  const dummy = {
+    credentialPub: 'aa', enc: [{ a: 'aa', b: 'aa' }, { a: 'aa', b: 'aa' }],
+    bitProofs: [], sumProof: { Tg: 'aa', Th: 'aa', c: '1', s: '1' }, sigR: 'aa', sigS: '1',
+  };
+  assert.throws(() => host.cast(election.id, dummy), /only during casting/);
+});
+
+host.transition(election.id, 'registration');
+const creds = [issueCredential(), issueCredential(), issueCredential()];
+const tokens = host.enroll(election.id, ['ada', 'grace', 'linus']);
+creds.forEach((c, i) => host.claim(election.id, tokens[i]!.voterId, tokens[i]!.pickupToken, pointToHex(c.pub)));
+
+check('registrar database does not contain credential secrets', () => {
+  const raw = readFileSync(path.join(dir, election.id, 'registrar.sqlite'));
+  const text = raw.toString('latin1');
+  for (const c of creds) assert.equal(text.includes(c.secret.toString(10)), false);
+});
+
+host.transition(election.id, 'opening');
+host.transition(election.id, 'casting');
+
+function castFor(el: { id: string; contest: string; candidates: string[]; publicKey: string }, cred: ReturnType<typeof issueCredential>, choice: number): CastBodyIn {
+  const pk = pointFromHex(el.publicKey);
+  const { selection } = encryptSelection(pk, choice, el.candidates.length);
+  const ctx = electionContext(el.contest, pk, el.candidates);
+  const sig = sign(cred.secret, signingBytes(ctx, selection));
+  return {
+    credentialPub: pointToHex(cred.pub),
+    enc: selection.enc.map((c) => ({ a: pointToHex(c.a), b: pointToHex(c.b) })),
+    bitProofs: selection.bitProofs.map((p) => ({
+      T0g: pointToHex(p.T0g), T0h: pointToHex(p.T0h), T1g: pointToHex(p.T1g), T1h: pointToHex(p.T1h),
+      c0: p.c0.toString(10), c1: p.c1.toString(10), s0: p.s0.toString(10), s1: p.s1.toString(10),
+    })),
+    sumProof: { Tg: pointToHex(selection.sumProof.Tg), Th: pointToHex(selection.sumProof.Th), c: selection.sumProof.c.toString(10), s: selection.sumProof.s.toString(10) },
+    sigR: pointToHex(sig.R),
+    sigS: sig.s.toString(10),
+  };
+}
+
+const spoiled = castFor(host.public(election.id), creds[0]!, 0);
+const spoiledId = ballotIdOf(spoiled.enc.map((c) => ({ a: pointFromHex(c.a), b: pointFromHex(c.b) })));
+host.spoil(election.id, spoiledId);
+
+check('a challenged ballot cannot be cast', () => {
+  assert.throws(() => host.cast(election.id, spoiled), /challenged/);
+});
+
+const pub = host.public(election.id);
+check('malformed proof is rejected', () => {
+  const body = castFor(pub, creds[2]!, 0);
+  body.sumProof.s = '1';
+  assert.throws(() => host.cast(election.id, body), /rejected/);
+});
+
+host.cast(election.id, castFor(pub, creds[0]!, 0));
+host.cast(election.id, castFor(pub, creds[1]!, 1));
+host.cast(election.id, castFor(pub, creds[2]!, 0));
+
+check('duplicate credential is rejected', () => {
+  assert.throws(() => host.cast(election.id, castFor(pub, creds[0]!, 1)), /already voted/);
+});
+
+check('outsider credential is rejected', () => {
+  assert.throws(() => host.cast(election.id, castFor(pub, issueCredential(), 0)), /not on the frozen roll/);
+});
+
+host.transition(election.id, 'closed');
+const closed = host.public(election.id);
+check('close publishes a merkle root', () => {
+  assert.equal(closed.phase, 'closed');
+  assert.equal(closed.numBallots, 3);
+  assert.ok(closed.boardRoot && closed.boardRoot.length === 64);
+});
+
+const rootBefore = host.public(election.id).boardRoot;
+const reopened = new ElectionHost(dir).public(election.id);
+check('reopening the durable board keeps the root', () => {
+  assert.equal(reopened.boardRoot, rootBefore);
+});
+
+host.transition(election.id, 'tallying');
+const tally = host.tally(election.id);
+check('threshold tally matches the plaintext choices and verifies', () => {
+  assert.deepEqual(tally.results, [2, 1]);
+  assert.equal(tally.ok, true);
+  assert.equal(tally.transcriptJson.includes(creds[0]!.secret.toString(10)), false);
+});
+
+const trusteeShare = readFileSync(path.join(dir, election.id, 'trustee.sqlite')).toString('latin1');
+const boardFile = readFileSync(path.join(dir, election.id, 'board.sqlite')).toString('latin1');
+check('board file does not contain a trustee share', () => {
+  const shareLine = trusteeShare.match(/[1-9][0-9]{20,}/);
+  assert.ok(shareLine, 'expected a share decimal in the trustee store');
+  assert.equal(boardFile.includes(shareLine[0]!), false);
+});
+
+const outJson = path.join(dir, 'transcript.json');
+const { writeFileSync } = await import('node:fs');
+writeFileSync(outJson, tally.transcriptJson);
+const py = path.resolve(import.meta.dirname, '../../../verifier/.venv/bin/python');
+const script = path.resolve(import.meta.dirname, '../../../verifier/vvp-verify-py/vvp_verify.py');
+const pyRun = spawnSync(py, [script, outJson], { encoding: 'utf8' });
+check('independent Python verifier accepts the host transcript', () => {
+  assert.equal(pyRun.status, 0, pyRun.stderr || pyRun.stdout);
+});
+
+const flipped = JSON.parse(tally.transcriptJson) as { results: number[] };
+flipped.results = [0, 3];
+const badPath = path.join(dir, 'bad.json');
+writeFileSync(badPath, JSON.stringify(flipped));
+const pyBad = spawnSync(py, [script, badPath], { encoding: 'utf8' });
+check('Python verifier rejects a rigged total', () => {
+  assert.equal(pyBad.status, 1);
+});
+
+host.transition(election.id, 'published');
+check('published board is frozen', () => {
+  assert.equal(host.public(election.id).frozen, true);
+  assert.throws(() => host.transition(election.id, 'casting'), /illegal transition/);
+});
+
+check('paper disagrees with a flipped digital report and BRAVO does not confirm', () => {
+  const reported = [30, 10];
+  const audit = bravoBallotPolling(reported, representativeSample([10, 30]), 0.05);
+  assert.equal(audit.confirmed, false);
+  const honest = bravoBallotPolling(reported, representativeSample([30, 10]), 0.05);
+  assert.equal(honest.confirmed, true);
+  const csv = toArloManifestCsv(makeManifest('Club chair', [{ batchId: 'box-1', ballotCount: 3 }]));
+  assert.ok(csv.startsWith('Container,Tabulator,Batch Name,Number of Ballots'));
+});
+
+check('conflicting signed roots are detected', () => {
+  const a = host.signedRootsForTest(election.id, '2026-01-01T00:00:00.000Z');
+  const b = { ...a, root: '11'.repeat(32) };
+  assert.equal(conflictingHistory(a, b), true);
+  assert.equal(conflictingHistory(a, a), false);
+});
+
+const gov = host.create({ contest: 'Treasury', candidates: ['Spend', 'Save'], trustees: 1, threshold: 1, profile: 'governance' });
+host.transition(gov.id, 'registration');
+const member = issueCredential();
+const [tok] = host.enroll(gov.id, ['member']);
+host.claim(gov.id, tok!.voterId, tok!.pickupToken, pointToHex(member.pub));
+host.transition(gov.id, 'opening');
+host.transition(gov.id, 'casting');
+host.castGovernance(gov.id, 'member', 1, member);
+check('governance vote is public and a second vote is rejected', () => {
+  assert.throws(() => host.castGovernance(gov.id, 'member', 0, member), /already voted/);
+  host.transition(gov.id, 'closed');
+  host.transition(gov.id, 'tallying');
+  const g = host.tallyGovernance(gov.id);
+  assert.deepEqual(g.results, [0, 1]);
+  assert.equal(g.secretBallot, false);
+});
+
+rmSync(dir, { recursive: true, force: true });
+if (failed) {
+  console.error(`${failed} qualification check(s) failed`);
+  process.exit(1);
+}
+console.log('host qualification passed');

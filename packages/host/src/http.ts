@@ -1,0 +1,110 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { ElectionHost, type CastBodyIn } from './service.ts';
+import type { Phase } from './lifecycle.ts';
+
+const VERSION = '0.1.0';
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(c as Buffer));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function send(res: ServerResponse, status: number, body: unknown): void {
+  const raw = JSON.stringify(body);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(raw);
+}
+
+export function startServer(host: ElectionHost, port: number): Promise<{ port: number; close: () => Promise<void> }> {
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const parts = url.pathname.split('/').filter(Boolean);
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        return send(res, 200, { ok: true, version: VERSION, service: 'vvp-host' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/status') {
+        return send(res, 200, {
+          version: VERSION,
+          softwareIndependent: false,
+          governmentElections: 'not-supported',
+          electionGuardProfile: 'not-implemented',
+          rustProfile: 'vvp-ristretto-1',
+          docker: 'untested-on-this-machine',
+          externalReview: 'not-done',
+          disclaimer: 'Digital-only voting does not achieve software independence and is not for binding government elections.',
+        });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/elections') return send(res, 200, host.list());
+      if (req.method === 'POST' && url.pathname === '/api/elections') {
+        const body = JSON.parse(await readBody(req) || '{}');
+        return send(res, 201, host.create(body));
+      }
+      if (parts[0] === 'api' && parts[1] === 'elections' && parts[2]) {
+        const id = parts[2];
+        const action = parts[3];
+        if (req.method === 'GET' && !action) return send(res, 200, host.public(id));
+        if (req.method === 'POST' && action === 'transition') {
+          const body = JSON.parse(await readBody(req) || '{}') as { to: Phase };
+          return send(res, 200, host.transition(id, body.to));
+        }
+        if (req.method === 'POST' && action === 'roster') {
+          const body = JSON.parse(await readBody(req) || '{}') as { voterIds: string[] };
+          return send(res, 200, host.enroll(id, body.voterIds));
+        }
+        if (req.method === 'POST' && action === 'claim') {
+          const body = JSON.parse(await readBody(req) || '{}') as { voterId: string; pickupToken: string; credentialPub: string };
+          return send(res, 200, host.claim(id, body.voterId, body.pickupToken, body.credentialPub));
+        }
+        if (req.method === 'POST' && action === 'cast') {
+          const body = JSON.parse(await readBody(req) || '{}') as CastBodyIn;
+          return send(res, 200, host.cast(id, body));
+        }
+        if (req.method === 'POST' && action === 'governance-cast') {
+          const body = JSON.parse(await readBody(req) || '{}') as { voterId: string; choice: number; credentialPub: string; sigR: string; sigS: string };
+          return send(res, 200, host.castGovernanceSigned(id, body.voterId, body.choice, body.credentialPub, body.sigR, body.sigS));
+        }
+        if (req.method === 'POST' && action === 'governance-tally') return send(res, 200, host.tallyGovernance(id));
+        if (req.method === 'POST' && action === 'spoil') {
+          const body = JSON.parse(await readBody(req) || '{}') as { ballotId: string };
+          host.spoil(id, body.ballotId);
+          return send(res, 200, { spoiled: true });
+        }
+        if (req.method === 'POST' && action === 'tally') return send(res, 200, host.tally(id));
+        if (req.method === 'GET' && action === 'trustees') return send(res, 200, host.trusteesPublic(id));
+        if (req.method === 'GET' && action === 'board') return send(res, 200, host.boardView(id));
+        if (req.method === 'GET' && action === 'roll') return send(res, 200, host.roll(id));
+        if (req.method === 'GET' && action === 'verify') return send(res, 200, host.verify(id));
+        if (req.method === 'POST' && action === 'paper') {
+          const body = JSON.parse(await readBody(req) || '{}') as { paperCounts: number[] };
+          return send(res, 200, host.paperAudit(id, body.paperCounts));
+        }
+        if (req.method === 'GET' && action === 'transcript') {
+          const tally = host.tally(id);
+          if (url.searchParams.get('download') === '1') {
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="transcript.json"' });
+            return res.end(tally.transcriptJson);
+          }
+          return send(res, 200, JSON.parse(tally.transcriptJson));
+        }
+      }
+      send(res, 404, { error: 'not found' });
+    } catch (err) {
+      send(res, 400, { error: err instanceof Error ? err.message : 'error' });
+    }
+  });
+  return new Promise((resolve) => {
+    server.listen(port, '127.0.0.1', () => {
+      const addr = server.address();
+      const bound = typeof addr === 'object' && addr ? addr.port : port;
+      resolve({
+        port: bound,
+        close: () => new Promise((done, reject) => server.close((err) => (err ? reject(err) : done()))),
+      });
+    });
+  });
+}
