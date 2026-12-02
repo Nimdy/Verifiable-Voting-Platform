@@ -102,24 +102,40 @@ export class DurableBoard {
       this.signerPub = hexToBytes(pubHex);
       this.setMeta('signer_pub', pubHex);
     } else {
-      if (signer) this.signerSecret = signer;
-      else {
+      if (signer) {
+        this.signerSecret = signer;
+        this.external = null;
+        this.signerPub = ed25519.getPublicKey(this.signerSecret);
+        this.setMeta('signer_secret', bytesToHex(this.signerSecret));
+        this.setMeta('signer_pub', bytesToHex(this.signerPub));
+      } else {
         const existing = this.meta('signer_secret');
-        if (existing) this.signerSecret = hexToBytes(existing);
-        else if (this.meta('signer_pub')) throw new Error('board signer key is missing');
-        else this.signerSecret = ed25519.utils.randomPrivateKey();
+        if (existing) {
+          this.signerSecret = hexToBytes(existing);
+          this.external = null;
+          this.signerPub = ed25519.getPublicKey(this.signerSecret);
+          this.setMeta('signer_secret', bytesToHex(this.signerSecret));
+          this.setMeta('signer_pub', bytesToHex(this.signerPub));
+        } else if (this.meta('signer_pub')) {
+          this.external = null;
+          this.signerSecret = null;
+          this.signerPub = hexToBytes(this.meta('signer_pub')!);
+        } else {
+          this.signerSecret = ed25519.utils.randomPrivateKey();
+          this.external = null;
+          this.signerPub = ed25519.getPublicKey(this.signerSecret);
+          this.setMeta('signer_secret', bytesToHex(this.signerSecret));
+          this.setMeta('signer_pub', bytesToHex(this.signerPub));
+        }
       }
-      this.external = null;
-      this.signerPub = ed25519.getPublicKey(this.signerSecret);
-      this.setMeta('signer_secret', bytesToHex(this.signerSecret));
-      this.setMeta('signer_pub', bytesToHex(this.signerPub));
     }
     if (!this.meta('frozen')) this.setMeta('frozen', '0');
   }
 
   private signature(message: Uint8Array): Uint8Array {
     if (this.external) return this.external.sign(message);
-    return ed25519.sign(message, this.signerSecret!);
+    if (!this.signerSecret) throw new Error('this process cannot sign');
+    return ed25519.sign(message, this.signerSecret);
   }
 
   private meta(k: string): string | undefined {

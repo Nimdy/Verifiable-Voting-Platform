@@ -275,7 +275,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal. 2026-12-02: a new election keeps the roster and the roll-signing key in a registrar process. Casting checks that signature and rejects a rewritten roll. The host still holds the registrar bearer and still accepts ballots, so this is not Belenios process separation."
+      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal. 2026-12-02: a new election keeps the roster and the roll-signing key in a registrar process. Casting checks that signature and rejects a rewritten roll. Ballot acceptance for a new election runs in a casting process. The host still holds the registrar bearer and the casting bearer, so one operator can request enrollment and submit a ballot. This is not Belenios process separation."
     },
     {
       "number": 35,
@@ -283,7 +283,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close. The acceptance signature for a new election is produced by a signer process. The host does not store that signing secret. Casting checks the registrar's signed roll. The host still accepts ballots."
+      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close. The acceptance signature for a new election is produced by a signer process that only the casting process asks. The host does not store that signing secret. Stopping the casting process left the signer pid in place, and the restarted casting process still rejected a duplicate. The host holds the casting bearer."
     },
     {
       "number": 36,
@@ -323,7 +323,7 @@
       "milestone": "M3",
       "baselineStatus": "not-started",
       "workingTreeStatus": "implemented",
-      "evidence": "Phase transitions are the control plane. Direct cast outside casting returns 400. 2026-12-02: a new election keeps the board signing secret in a signer process and the coordinator key in the host. The host holds the bearer token for the two board messages. A shared kernel is not an independent trust boundary."
+      "evidence": "Phase transitions are the control plane. Direct cast outside casting returns 400. 2026-12-02: a new election keeps the board signing secret in a signer process and the coordinator key in the host. The casting process holds the signer bearer and asks for the two board messages. The host holds the registrar bearer and the casting bearer. A shared kernel is not an independent trust boundary."
     },
     {
       "number": 41,

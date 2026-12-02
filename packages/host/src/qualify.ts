@@ -21,6 +21,7 @@ import { assertTransition } from './lifecycle.ts';
 import { ballotIdOf, ElectionHost, type CastBodyIn } from './service.ts';
 import { signerPid, signerPort, stopSigner } from './remote-signer.ts';
 import { registrarPid, registrarPort, stopRegistrar } from './remote-registrar.ts';
+import { castingPid, castingPort, stopCasting } from './remote-casting.ts';
 
 let failed = 0;
 const check = (name: string, fn: () => void) => {
@@ -187,7 +188,7 @@ check('the board signing secret stays out of the host records', () => {
   assert.equal(secretRow, undefined);
   assert.equal(pubRow?.v, derived);
   assert.equal(accepted[0]!.acceptance.signerPubHex, derived);
-  const files = ['board.sqlite', 'registrar/registrar.sqlite', 'coordinator.key', 'trustees-public.json', 'dkg-public.json', 'signer-auth.token', 'signer/auth.token', 'registrar-auth.token', 'registrar/auth.token'];
+  const files = ['board.sqlite', 'registrar/registrar.sqlite', 'coordinator.key', 'trustees-public.json', 'dkg-public.json', 'signer-auth.token', 'signer/auth.token', 'registrar-auth.token', 'registrar/auth.token', 'casting/auth.token'];
   for (const name of files) {
     const text = readFileSync(path.join(electionDir, name)).toString('latin1');
     assert.equal(text.includes(secret), false, name);
@@ -222,6 +223,43 @@ process.stdout.write(await res.text());
   const restarted = signerPid(electionDir);
   assert.ok(restarted);
   assert.notEqual(restarted, firstPid);
+});
+
+check('a restarted casting process still rejects a duplicate and keeps the same signer', () => {
+  const electionDir = path.join(dir, election.id);
+  const port = castingPort(electionDir);
+  assert.ok(port);
+  const health = spawnSync(process.execPath, ['--input-type=module', '-e', `
+const res = await fetch(process.argv[1]);
+process.stdout.write(await res.text());
+`, `http://127.0.0.1:${port}/health`], { encoding: 'utf8' });
+  const body = JSON.parse(health.stdout) as {
+    role: string;
+    holdsCoordinatorKey: boolean;
+    holdsRegistrarKey: boolean;
+    holdsBoardSigner: boolean;
+    holdsSignerBearer: boolean;
+    signerPubHex: string;
+  };
+  assert.equal(body.role, 'casting');
+  assert.equal(body.holdsCoordinatorKey, false);
+  assert.equal(body.holdsRegistrarKey, false);
+  assert.equal(body.holdsBoardSigner, false);
+  assert.equal(body.holdsSignerBearer, true);
+  assert.equal(body.signerPubHex, accepted[0]!.acceptance.signerPubHex);
+  const signerBefore = signerPid(electionDir);
+  const firstCasting = castingPid(electionDir);
+  assert.ok(signerBefore);
+  assert.ok(firstCasting);
+  assert.notEqual(firstCasting, signerBefore);
+  stopCasting(electionDir);
+  assert.equal(castingPid(electionDir), null);
+  assert.equal(signerPid(electionDir), signerBefore);
+  assert.throws(() => host.cast(election.id, castFor(pub, creds[0]!, 1)), /already voted/);
+  const restartedCasting = castingPid(electionDir);
+  assert.ok(restartedCasting);
+  assert.notEqual(restartedCasting, firstCasting);
+  assert.equal(signerPid(electionDir), signerBefore);
 });
 
 check('duplicate credential is rejected', () => {
@@ -626,6 +664,7 @@ host.transition(backupElection.id, 'tallying');
 await host.stopTrustees(backupElection.id);
 stopSigner(path.join(dir, backupElection.id));
 stopRegistrar(path.join(dir, backupElection.id));
+stopCasting(path.join(dir, backupElection.id));
 const storedRecord = JSON.parse(readFileSync(path.join(dir, backupElection.id, 'trustees-public.json'), 'utf8')) as { trustees: { dir: string }[] };
 const backupParent = mkdtempSync(path.join(tmpdir(), 'vvp-backup-'));
 cpSync(path.join(dir, backupElection.id), path.join(backupParent, backupElection.id), { recursive: true });

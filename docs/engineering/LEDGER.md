@@ -117,9 +117,17 @@ The host still holds `coordinator.key` and the bearer token, so it can request d
 
 The host still holds the registrar bearer and still accepts ballots. A host operator can request a new enrollment and then record a ballot. Registrar and casting are not independently honest parties in this deployment. The processes share this kernel. An older election that has `registrar.sqlite` in the election directory and no `registrar/registrar.key` still uses that file directly. This was not run on separate machines.
 
+## 2026-12-02 — casting process
+
+`packages/host` `npm test` passed, and `packages/roles` `npm test` passed. A new election starts `casting-main.ts` with its working directory set to `casting/`. That process starts the board signer and is the only process that asks it to sign an acceptance or a checkpoint. The host opens a new board with `signer_pub` and no `signer_secret`. A signature attempt on that board from the host throws `this process cannot sign`. An older board that still contains `signer_secret`, and that has no `casting/auth.token`, still signs in-process. Roles qualification uses that fresh in-process board and passed.
+
+The qualification read the casting health report: role `casting`, no coordinator key, no registrar key, no board signing secret, and the signer bearer present. The reported signer public key matched the acceptance. Stopping the casting process left the signer process id unchanged. The next duplicate cast started a new casting process id and failed with `already voted`. Stopping the signer and casting a duplicate still started a new signer process id before the same rejection. The copied-directory tally stopped the casting process, the signer, and the registrar before removing the original, then tallied `[1, 0]` from the copy. The copy includes `casting/auth.token`, `signer.key`, `registrar.key`, `coordinator.key`, and the trustee shares. This is a file copy, not a schema migration.
+
+The host still holds the registrar bearer and the casting bearer. A host operator can request enrollment and submit a ballot. That is not Belenios separation. The processes share this kernel. `GET /api/status` still reports `trustBoundary: shared-host`. Separate files on one machine are not independent trust boundaries. This was not run on separate machines. Postgres is still not the host board.
+
 ## Servers left running
 
-- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.
+- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. That process was started before the casting split and was not restarted.
 - Platform: `http://127.0.0.1:5174`.
 
 The demo data directory is outside the repo. Do not publish `board.sqlite`.

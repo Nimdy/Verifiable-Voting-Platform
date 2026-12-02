@@ -1,11 +1,12 @@
 // Election host. Casting accepts only a signed ciphertext ballot. It does not
 // take a plaintext choice. Trustee shares stay in separate trustee processes.
 // New elections keep the board signing secret in a signer process and the
-// roster in a registrar process. This process holds the coordinator key, the
-// signer bearer, and the registrar bearer. It still accepts ballots. It does
-// not store the signing secret or the registrar key. A host that holds both
-// bearers can still request enrollment and record a ballot. On one machine
-// these processes share a kernel.
+// roster in a registrar process. Ballot acceptance for a new election runs in
+// a casting process. That process is the one that asks the board signer to
+// sign. This process holds the coordinator key, the registrar bearer, and the
+// casting bearer. It does not load the signing secret or the registrar key.
+// A host that holds both bearers can still request enrollment and submit a
+// ballot. On one machine these processes share a kernel.
 
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
@@ -41,6 +42,7 @@ import {
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
 import { DurableBoard, conflictingHistory, type ExternalSigner, type SignedRoot } from './board.ts';
 import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
+import { castingCast, castingSignRoot, ensureCasting, stopCasting, stopCastingsUnder } from './remote-casting.ts';
 import { ensureRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder } from './remote-registrar.ts';
 import { verifyRoll, type RollVoter } from './roll-signature.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
@@ -275,7 +277,7 @@ export function ballotIdOf(enc: { a: Point; b: Point }[]): string {
 export class ElectionHost {
   private readonly sessions = new Map<string, LiveTrustee[]>();
 
-  constructor(readonly dataDir: string) {
+  constructor(readonly dataDir: string, private readonly role: 'orchestrator' | 'casting' = 'orchestrator') {
     mkdirSync(dataDir, { recursive: true });
   }
 
@@ -298,7 +300,11 @@ export class ElectionHost {
       : await establishTrustees(dir, m.trustees, m.threshold);
     this.sessions.set(id, session.live);
     try {
-      const external = ensureSigner(dir);
+      const started = ensureCasting(dir);
+      const external: ExternalSigner = {
+        signerPubHex: started.signerPubHex,
+        sign() { throw new Error('this process cannot sign'); },
+      };
       ensureRegistrar(dir);
       const board = new DurableBoard(path.join(dir, 'board.sqlite'), external);
       board.setMeta('contest', m.contest);
@@ -332,6 +338,7 @@ export class ElectionHost {
     } catch (err) {
       await stopLive(session.live);
       this.sessions.delete(id);
+      stopCasting(dir);
       stopSigner(dir);
       stopRegistrar(dir);
       throw err;
@@ -344,6 +351,7 @@ export class ElectionHost {
     const running = [...this.sessions.values()].flat();
     this.sessions.clear();
     await stopLive(running);
+    stopCastingsUnder(this.dataDir);
     stopSignersUnder(this.dataDir);
     stopRegistrarsUnder(this.dataDir);
   }
@@ -372,7 +380,12 @@ export class ElectionHost {
     this.sessions.set(id, live.filter((item) => item.index !== index));
   }
 
+  private delegatesCasting(id: string): boolean {
+    return this.role !== 'casting' && existsSync(path.join(this.dir(id), 'casting', 'auth.token'));
+  }
+
   private signerFor(id: string): ExternalSigner | undefined {
+    if (this.role !== 'casting') return undefined;
     const dir = this.dir(id);
     if (!existsSync(path.join(dir, 'signer', 'signer.key'))) return undefined;
     return ensureSigner(dir);
@@ -605,6 +618,7 @@ export class ElectionHost {
   }
 
   cast(id: string, body: unknown): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
+    if (this.delegatesCasting(id)) return castingCast(this.dir(id), body);
     if (body !== null && typeof body === 'object' && (body as { method?: unknown }).method === 'borda') {
       return this.castRanked(id, body);
     }
@@ -922,17 +936,21 @@ export class ElectionHost {
     const items = board.payloads();
     const anchoredAt = board.getMeta('anchoredAt') ?? new Date(0).toISOString();
     if (!board.getMeta('anchoredAt')) board.setMeta('anchoredAt', anchoredAt);
-    const signed = board.signRoot(anchoredAt);
-    const out = {
+    const frozen = board.frozen;
+    const root = board.root();
+    const entries = items.map((p, seq) => ({ seq, payloadHex: bytesToHex(p) }));
+    const delegate = this.delegatesCasting(id);
+    if (delegate) board.close();
+    const signed = delegate ? castingSignRoot(this.dir(id), anchoredAt, contestId) : board.signRoot(anchoredAt);
+    if (!delegate) board.close();
+    return {
       size: items.length,
-      root: board.root(),
-      frozen: board.frozen,
-      entries: items.map((p, seq) => ({ seq, payloadHex: bytesToHex(p) })),
+      root,
+      frozen,
+      entries,
       signed,
       ...(contestId ? { contestId } : {}),
     };
-    board.close();
-    return out;
   }
 
   /** Governance profile: the choice is public by design. Not a secret ballot. */
@@ -1068,11 +1086,19 @@ export class ElectionHost {
     return null;
   }
 
+  /** Sign the checkpoint the board currently holds. The casting process is the caller that can sign. */
+  signCheckpoint(id: string, anchoredAt: string, contestId?: string): SignedRoot {
+    const board = contestId ? this.openLeaf(id, contestId) : this.openBoard(id);
+    try {
+      return board.signRoot(anchoredAt);
+    } finally {
+      board.close();
+    }
+  }
+
   signedRootsForTest(id: string, at: string): SignedRoot {
-    const board = this.openBoard(id);
-    const signed = board.signRoot(at);
-    board.close();
-    return signed;
+    if (this.delegatesCasting(id)) return castingSignRoot(this.dir(id), at);
+    return this.signCheckpoint(id, at);
   }
 }
 

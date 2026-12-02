@@ -5,7 +5,7 @@
 // key file is absent. Loopback on this kernel is a shared host trust boundary.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -212,14 +212,19 @@ export function ensureSigner(electionDir: string): ExternalSigner {
 
 export function signerPid(electionDir: string): number | null {
   const row = signers.get(electionKey(electionDir));
-  if (!row || dead(row.pid)) return null;
-  return row.pid;
+  if (row && !dead(row.pid)) return row.pid;
+  const pid = readNumber(path.join(signerDirOf(electionDir), 'pid'));
+  if (!pid || dead(pid)) return null;
+  return pid;
 }
 
 export function signerPort(electionDir: string): number | null {
   const row = signers.get(electionKey(electionDir));
-  if (!row || dead(row.pid)) return null;
-  return row.port;
+  if (row && !dead(row.pid)) return row.port;
+  const pid = readNumber(path.join(signerDirOf(electionDir), 'pid'));
+  const port = readNumber(path.join(signerDirOf(electionDir), 'ready'));
+  if (!pid || !port || dead(pid)) return null;
+  return port;
 }
 
 export function stopSigner(electionDir: string): void {
@@ -244,5 +249,10 @@ export function stopSignersUnder(dataDir: string): void {
   const prefix = root.endsWith(path.sep) ? root : root + path.sep;
   for (const dir of [...signers.keys()]) {
     if (dir === root || dir.startsWith(prefix)) stopSigner(dir);
+  }
+  if (!existsSync(root)) return;
+  for (const name of readdirSync(root)) {
+    const electionDir = path.join(root, name);
+    if (existsSync(path.join(electionDir, 'signer', 'signer.key'))) stopSigner(electionDir);
   }
 }
