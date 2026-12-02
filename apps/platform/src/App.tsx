@@ -463,6 +463,7 @@ function Research() {
   const [atlas, setAtlas] = useState<{ id: string; disposition: string; statement: string; limitation: string }[] | null>(null);
   const [atlasError, setAtlasError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; note: string; theorems: { name: string; module: string; bindsTo: string }[] } | null>(null);
+  const [parameters, setParameters] = useState<{ profile: string; group: string; ballotEncryption: string; electionGuardCompatible: boolean; novelCipher: boolean; quantumResistantBallots: boolean; pedersenHLabel: string; pedersenHHex: string; scalarFieldOrderDecimal: string; fiatShamir: { hash: string; domainTag: string }; merkle: { hash: string; construction: string; leafPrefix: number; nodePrefix: number }; note: string } | null>(null);
   const [rows, setRows] = useState<{ t: number; magnitude: number }[] | null>(null);
   const [lab, setLab] = useState('No experiment in this session.');
   const [labBusy, setLabBusy] = useState(false);
@@ -473,6 +474,9 @@ function Research() {
       .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
     api<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; note: string; theorems: { name: string; module: string; bindsTo: string }[] }>('/api/research/formal')
       .then((body) => setCatalog(body))
+      .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
+    api<{ profile: string; group: string; ballotEncryption: string; electionGuardCompatible: boolean; novelCipher: boolean; quantumResistantBallots: boolean; pedersenHLabel: string; pedersenHHex: string; scalarFieldOrderDecimal: string; fiatShamir: { hash: string; domainTag: string }; merkle: { hash: string; construction: string; leafPrefix: number; nodePrefix: number }; note: string }>('/api/research/parameters')
+      .then((body) => setParameters(body))
       .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
   }, []);
 
@@ -498,6 +502,18 @@ function Research() {
     <div className="space-y-3">
       <h1 className="text-xl">Mathematics lab</h1>
       <p className="text-sm text-ink-muted">These controls ask the host research handler. That handler does not open an election directory. A number on this page is the handler&apos;s return value. None of these rows is a formal proof. A lake build checks the abstract model. It does not show that the voting code refines that model.</p>
+      {parameters && (
+        <section className="space-y-1 rounded border border-line p-3">
+          <h2 className="text-base">Parameter inspector</h2>
+          <p className="font-mono text-sm text-ink">{parameters.profile} · {parameters.group} · {parameters.ballotEncryption}</p>
+          <p className="text-sm text-ink-muted">ElectionGuard compatible: {String(parameters.electionGuardCompatible)}. Novel cipher: {String(parameters.novelCipher)}. Quantum-resistant ballots: {String(parameters.quantumResistantBallots)}.</p>
+          <p className="font-mono text-xs text-ink-muted">Pedersen H label {parameters.pedersenHLabel}</p>
+          <p className="break-all font-mono text-xs text-ink-muted">Pedersen H {parameters.pedersenHHex}</p>
+          <p className="text-sm text-ink-muted">Fiat–Shamir {parameters.fiatShamir.hash} tag {parameters.fiatShamir.domainTag}. Merkle {parameters.merkle.hash} {parameters.merkle.construction}, leaf prefix {parameters.merkle.leafPrefix}, node prefix {parameters.merkle.nodePrefix}.</p>
+          <p className="break-all font-mono text-xs text-ink-muted">Scalar field order {parameters.scalarFieldOrderDecimal}</p>
+          <p className="text-xs text-ink-muted">{parameters.note}</p>
+        </section>
+      )}
       {atlasError && <p className="text-sm text-ink">{atlasError}</p>}
       {!atlas && !atlasError && <p className="text-sm text-ink-faint">Loading the atlas.</p>}
       {atlas && (

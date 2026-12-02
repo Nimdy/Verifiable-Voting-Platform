@@ -6,8 +6,10 @@ import { concatBytes, bytesToHex } from '@noble/hashes/utils';
 import { DatabaseSync } from 'node:sqlite';
 import { ed25519 } from '@noble/curves/ed25519';
 
-const LEAF = new Uint8Array([0x00]);
-const NODE = new Uint8Array([0x01]);
+export const MERKLE_LEAF_PREFIX = 0x00;
+export const MERKLE_NODE_PREFIX = 0x01;
+const LEAF = new Uint8Array([MERKLE_LEAF_PREFIX]);
+const NODE = new Uint8Array([MERKLE_NODE_PREFIX]);
 
 export function merkleHash(items: Uint8Array[]): Uint8Array {
   const n = items.length;

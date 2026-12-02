@@ -151,6 +151,12 @@ Chromium at 1280×900 opened Adversary and displayed `Passed: true`, `Formally v
 
 Chromium at 1280×900 opened Research. The catalog banner said `Checked by lake: false` and `Refines the voting code: false`, and listed `Phase.lean · legal_iff`. Check Lean foundations displayed `lean-foundations: pass`, `Formally verified: false`, and `Refines the voting code: false`. At 390×844 the button was visible. The page reported no console errors.
 
+## 2026-12-02 — profile parameter inspector
+
+`packages/host` `npx tsx src/http-qualify.ts` passed. `apps/platform` `npm run typecheck` and `npm test` passed. `GET /api/research/parameters` read the reference group module in the host process. The response profile was `vvp-ristretto-1`, the Pedersen H label was `vvp-everlasting-pedersen-H-v1`, and the H hex was the point that module returns after its import-time pin check. `electionGuardCompatible`, `novelCipher`, and `quantumResistantBallots` were false. The Merkle leaf and node prefixes were the constants used by `merkleHash`. The response did not call the Python verifier or the browser WASM package.
+
+Chromium at 1280×900 opened Research and displayed `vvp-ristretto-1 · ristretto255 · exponential ElGamal`, `ElectionGuard compatible: false`, and the Pedersen H hex from that response. At 390×844 the inspector section was visible. The page reported no console errors.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree.

@@ -10,6 +10,7 @@ import { measureCheckpoint } from '../../../packages/research/src/checkpoint-pq.
 import { measureCompression } from '../../../packages/research/src/compression.mjs';
 import { runExperiment } from '../../../packages/research/src/experiments.mjs';
 import { readFormalCatalog, runLeanFoundations } from './formal-catalog.ts';
+import { profileParameters } from './profile-inspector.ts';
 
 interface AtlasEntry {
   id: string;
@@ -77,6 +78,10 @@ export function handleResearch(method: string, url: URL, bodyText: string | null
 
   if (method === 'GET' && url.pathname === '/api/research/formal') {
     return { status: 200, body: readFormalCatalog() };
+  }
+
+  if (method === 'GET' && url.pathname === '/api/research/parameters') {
+    return { status: 200, body: profileParameters() };
   }
 
   if (method === 'GET' && url.pathname === '/api/research/zeros') {

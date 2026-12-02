@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { issueCredential, sign } from '../../../reference/src/credentials.ts';
 import { encryptSelection } from '../../../reference/src/election.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
-import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { FS_DST, H, N, PEDERSEN_H_LABEL, pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { MERKLE_LEAF_PREFIX, MERKLE_NODE_PREFIX } from './board.ts';
 import { utf8ToBytes } from '@noble/hashes/utils';
 import { ElectionHost, ballotIdOf, type CastBodyIn } from './service.ts';
 import { startServer } from './http.ts';
@@ -165,6 +166,25 @@ try {
       'successor_is_unique',
     ]);
     assert.equal(theorems.every((theorem) => theorem.bindsTo.length > 0 && !theorem.bindsTo.startsWith('no implementation')), true);
+  });
+  const parameters = await call('GET', '/api/research/parameters');
+  check('profile parameters come from the reference group module', () => {
+    assert.equal(parameters.status, 200);
+    assert.equal(parameters.json.isolatedFromElections, true);
+    assert.equal(parameters.json.formallyVerified, false);
+    assert.equal(parameters.json.electionGuardCompatible, false);
+    assert.equal(parameters.json.novelCipher, false);
+    assert.equal(parameters.json.quantumResistantBallots, false);
+    assert.equal(parameters.json.profile, 'vvp-ristretto-1');
+    assert.equal(parameters.json.pedersenHLabel, PEDERSEN_H_LABEL);
+    assert.equal(parameters.json.pedersenHHex, pointToHex(H));
+    assert.equal(parameters.json.scalarFieldOrderDecimal, N.toString());
+    assert.equal((parameters.json.fiatShamir as { domainTag: string }).domainTag, FS_DST);
+    const merkle = parameters.json.merkle as { leafPrefix: number; nodePrefix: number; hash: string };
+    assert.equal(merkle.hash, 'SHA-256');
+    assert.equal(merkle.leafPrefix, MERKLE_LEAF_PREFIX);
+    assert.equal(merkle.nodePrefix, MERKLE_NODE_PREFIX);
+    assert.match(String(parameters.json.note), /not ElectionGuard transcripts/);
   });
   const lean = await call('POST', '/api/research/experiments', { experiment: 'lean-foundations' });
   check('lake build checks the abstract model and does not refine the code', () => {

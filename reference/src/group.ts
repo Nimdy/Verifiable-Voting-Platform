@@ -67,7 +67,7 @@ export function mul(P: Point, s: bigint): Point {
 export const gPow = (s: bigint): Point => mul(G, s);
 
 /** Fiat–Shamir domain-separation tag (versioned). */
-const FS_DST = 'vvp-fs-v1';
+export const FS_DST = 'vvp-fs-v1';
 
 /** 4-byte big-endian length prefix. */
 function u32(n: number): Uint8Array {
