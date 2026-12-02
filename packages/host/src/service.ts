@@ -40,7 +40,7 @@ import {
   type RankedBallot, type RankedTranscript,
 } from '../../../reference/src/ranked.ts';
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
-import { DurableBoard, conflictingHistory, type ExternalSigner, type SignedRoot } from './board.ts';
+import { DurableBoard, conflictingHistory, inclusionProof, verifyInclusion, type ExternalSigner, type ProofStep, type SignedRoot } from './board.ts';
 import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
 import { castingCast, castingSignRoot, ensureCasting, stopCasting, stopCastingsUnder } from './remote-casting.ts';
 import { ensureRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder } from './remote-registrar.ts';
@@ -1087,6 +1087,101 @@ export class ElectionHost {
     }
     const verdict = verifyTranscript(transcriptFromJSON(packed.transcriptJson));
     return { ok: verdict.ok, checks: verdict.checks, results: verdict.results };
+  }
+
+  /**
+   * Whether a hash the voter already holds was accepted, and whether the
+   * public log includes that payload. The payload is returned only after it
+   * has been published. Nothing here is the plaintext choice.
+   */
+  inclusion(id: string, hash: string): {
+    hash: string;
+    accepted: true;
+    published: boolean;
+    included: boolean;
+    index: number | null;
+    root: string | null;
+    size: number;
+    proof: ProofStep[];
+    payloadHex: string | null;
+    sigHex: string;
+    signerPubHex: string;
+    contestId?: string;
+    note: string;
+  } | null {
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('hash must be 64 hex characters');
+    const located = this.openAcceptedBoard(id, hash);
+    if (!located) return null;
+    const { board, contestId, row } = located;
+    try {
+      const items = board.payloads();
+      let index = -1;
+      for (let i = 0; i < items.length; i++) {
+        if (bytesToHex(sha256(items[i]!)) === hash) {
+          index = i;
+          break;
+        }
+      }
+      const size = items.length;
+      const root = size > 0 ? board.root() : null;
+      const base = {
+        hash,
+        accepted: true as const,
+        sigHex: row.sigHex,
+        signerPubHex: row.signerPubHex,
+        ...(contestId ? { contestId } : {}),
+      };
+      if (index < 0) {
+        return {
+          ...base,
+          published: false,
+          included: false,
+          index: null,
+          root,
+          size,
+          proof: [],
+          payloadHex: null,
+          note: 'A signed acceptance is on file. This hash is not in the public log. Secret ballots are published at close. After close, a still-missing hash is evidence the accepted ballot was omitted.',
+        };
+      }
+      const proof = inclusionProof(items, index);
+      const included = root !== null && verifyInclusion(items[index]!, index, proof, root, size);
+      return {
+        ...base,
+        published: true,
+        included,
+        index,
+        root,
+        size,
+        proof,
+        payloadHex: bytesToHex(items[index]!),
+        note: included
+          ? 'The public log contains this payload, and the inclusion proof matches the board root. The payload is a ciphertext. The acceptance does not reveal the choice.'
+          : 'The payload hash is on the public log, but the inclusion proof did not match the root.',
+      };
+    } finally {
+      board.close();
+    }
+  }
+
+  private openAcceptedBoard(id: string, hash: string): { board: DurableBoard; contestId?: string; row: { hash: string; sigHex: string; signerPubHex: string } } | null {
+    const parent = this.openBoard(id);
+    const spec = this.specOf(parent);
+    const parentRow = parent.acceptance(hash);
+    if (parentRow && DurableBoard.verifyAcceptance(parentRow.hash, parentRow.sigHex, parentRow.signerPubHex)) {
+      return { board: parent, row: parentRow };
+    }
+    parent.close();
+    if (!spec) return null;
+    for (const leaf of leafContests(spec)) {
+      const leafBoard = this.openLeaf(id, leaf.id);
+      const row = leafBoard.acceptance(hash);
+      if (row && DurableBoard.verifyAcceptance(row.hash, row.sigHex, row.signerPubHex)) {
+        return { board: leafBoard, contestId: leaf.id, row };
+      }
+      leafBoard.close();
+    }
+    return null;
   }
 
   /** Recover the signature for a hash the voter already holds. No plaintext is returned. */

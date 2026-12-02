@@ -331,7 +331,7 @@
       "milestone": "M3",
       "baselineStatus": "not-started",
       "workingTreeStatus": "verified",
-      "evidence": "Verification workspace listed passing checks for the browser election. Download link is present."
+      "evidence": "Verification workspace listed passing checks for the browser election. Download link is present. GET /api/elections/:id/inclusion/:hash reports a signed acceptance before close with published false, and after close returns a ciphertext payload whose SHA-256 is the acceptance hash plus an inclusion proof. http-qualify verified that proof. Chromium displayed Accepted true, Published true, Included true, and matched the payload hash in the browser. An unknown hash is 404. This is not a full transcript explorer."
     },
     {
       "number": 42,

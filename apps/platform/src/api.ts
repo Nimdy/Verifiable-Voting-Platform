@@ -18,6 +18,7 @@ export const paths = {
     `${eid(id)}/transcript${download ? '?download=1' : ''}`,
   verify: (id: string) => `${eid(id)}/verify`,
   board: (id: string) => `${eid(id)}/board`,
+  inclusion: (id: string, hash: string) => `${eid(id)}/inclusion/${encodeURIComponent(hash)}`,
   adversaryScenarios: () => '/api/adversary/scenarios',
   adversaryRun: () => '/api/adversary/run',
   researchAtlas: () => '/api/research/atlas',

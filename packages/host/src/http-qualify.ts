@@ -11,8 +11,9 @@ import { issueCredential, sign } from '../../../reference/src/credentials.ts';
 import { encryptSelection } from '../../../reference/src/election.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
 import { FS_DST, H, N, PEDERSEN_H_LABEL, pointFromHex, pointToHex } from '../../../reference/src/group.ts';
-import { MERKLE_LEAF_PREFIX, MERKLE_NODE_PREFIX } from './board.ts';
-import { utf8ToBytes } from '@noble/hashes/utils';
+import { MERKLE_LEAF_PREFIX, MERKLE_NODE_PREFIX, verifyInclusion } from './board.ts';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { ElectionHost, ballotIdOf, type CastBodyIn } from './service.ts';
 import { startServer } from './http.ts';
 
@@ -276,6 +277,7 @@ try {
   await call('POST', `/api/elections/${id}/transition`, { to: 'casting' });
   const pub = (await call('GET', `/api/elections/${id}`)).json as { contest: string; candidates: string[]; publicKey: string };
   const choices = [0, 1, 0];
+  const acceptedHashes: string[] = [];
   for (let i = 0; i < creds.length; i++) {
     const body = castBody(pub, creds[i]!, choices[i]!);
     const cast = await call('POST', `/api/elections/${id}/cast`, body);
@@ -285,12 +287,35 @@ try {
       assert.equal('choice' in (cast.json as object), false);
       const acceptance = (cast.json as { acceptance?: { hash?: string } }).acceptance;
       assert.match(acceptance?.hash ?? '', /^[0-9a-f]{64}$/);
+      acceptedHashes.push(acceptance!.hash!);
     });
   }
   const dup = await call('POST', `/api/elections/${id}/cast`, castBody(pub, creds[0]!, 1));
   check('duplicate cast refused', () => assert.match(String(dup.json.error), /already voted/));
+  const pending = await call('GET', `/api/elections/${id}/inclusion/${acceptedHashes[0]}`);
+  check('an accepted ballot is not on the public log before close', () => {
+    assert.equal(pending.status, 200);
+    assert.equal(pending.json.accepted, true);
+    assert.equal(pending.json.published, false);
+    assert.equal(pending.json.included, false);
+    assert.equal(pending.json.payloadHex, null);
+    assert.match(String(pending.json.note), /published at close/);
+  });
+  const unknown = await call('GET', `/api/elections/${id}/inclusion/${'ab'.repeat(32)}`);
+  check('an unknown acceptance hash is not found', () => assert.equal(unknown.status, 404));
 
   await call('POST', `/api/elections/${id}/transition`, { to: 'closed' });
+  const listed = await call('GET', `/api/elections/${id}/inclusion/${acceptedHashes[0]}`);
+  check('the accepted ballot is included after close', () => {
+    assert.equal(listed.status, 200);
+    assert.equal(listed.json.published, true);
+    assert.equal(listed.json.included, true);
+    const payloadHex = String(listed.json.payloadHex);
+    assert.equal(bytesToHex(sha256(hexToBytes(payloadHex))), acceptedHashes[0]);
+    const proof = listed.json.proof as { side: 'L' | 'R'; hash: string }[];
+    assert.equal(verifyInclusion(hexToBytes(payloadHex), listed.json.index as number, proof, String(listed.json.root), listed.json.size as number), true);
+    assert.equal(JSON.stringify(listed.json).includes(creds[0]!.secret.toString(10)), false);
+  });
   await call('POST', `/api/elections/${id}/transition`, { to: 'tallying' });
   const tally = await call('POST', `/api/elections/${id}/tally`, {});
   check('threshold tally is [2, 1]', () => {

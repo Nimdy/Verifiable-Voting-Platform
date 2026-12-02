@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { fetchJson as api, type Election } from './api';
+import { fetchJson as api, paths, type Election } from './api';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { sha256 } from '@noble/hashes/sha256';
 import { audit, auditRanking, buildCastWasm, buildRankedCastWasm, freshCredential, governanceSignature } from './ballot';
 
 
@@ -49,7 +51,7 @@ export default function App() {
           Profile vvp-ristretto-1. Digital ballots are not software-independent and this system is not for binding government elections.
         </p>
         {error && <p role="alert" className="mb-3 rounded border border-fail/40 bg-surface px-3 py-2 text-sm text-fail">{error}</p>}
-        {info && <p className="mb-3 rounded border border-pass/40 bg-surface px-3 py-2 text-sm text-pass">{info}</p>}
+        {info && <p className="mb-3 break-all rounded border border-pass/40 bg-surface px-3 py-2 text-sm text-pass">{info}</p>}
         {busy && <p className="mb-3 text-sm text-ink-faint">Working…</p>}
         {tab === 'Elections' && <Elections onCreate={(body) => run(async () => { const created = await api<Election>('/api/elections', { method: 'POST', body: JSON.stringify(body) }); setId(created.id); setInfo(`Created ${created.id}`); })} />}
         {tab === 'Administration' && <Admin election={selected} ids={elections.map((e) => e.id)} id={id} setId={setId} run={run} />}
@@ -163,6 +165,11 @@ function Admin({ election, ids, id, setId, run }: { election: Election | null; i
   );
 }
 
+function rememberAcceptance(electionId: string, hash: string, sentence: string): string {
+  try { sessionStorage.setItem(`vvp-acceptance:${electionId}`, hash); } catch { /* private mode */ }
+  return sentence;
+}
+
 function credKey(electionId: string, voterId: string): string {
   return `vvp-cred:${electionId}:${voterId}`;
 }
@@ -242,7 +249,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
                 const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
                 const hash = accepted.acceptance?.hash;
                 setInfo(hash
-                  ? `${leaf.title}: encrypted ballot accepted. Signed acceptance ${hash.slice(0, 16)}… does not reveal the choice. The same credential can still vote in another contest.`
+                  ? rememberAcceptance(election.id, hash, `${leaf.title}: encrypted ballot accepted. Signed acceptance ${hash} does not reveal the choice. It is not on the public log until close. The same credential can still vote in another contest.`)
                   : `${leaf.title}: encrypted ballot accepted. Ballot id ${built.id.slice(0, 16)}…`);
               })}>Vote {name}</button>
             ))}
@@ -263,7 +270,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
             const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
             const hash = accepted.acceptance?.hash;
             setInfo(hash
-              ? `Encrypted ballot accepted. The host did not receive the choice. Signed acceptance ${hash.slice(0, 16)}… is evidence the ballot was accepted. It does not reveal the choice. Accepted ballots are published at close, ordered by credential.`
+              ? rememberAcceptance(election.id, hash, `Encrypted ballot accepted. The host did not receive the choice. Signed acceptance ${hash} is evidence the ballot was accepted. It does not reveal the choice. Accepted ballots are published at close, ordered by credential. Check this hash on the bulletin.`)
               : `Encrypted ballot accepted. The host did not receive the choice. Ballot id ${built.id.slice(0, 16)}…`);
           })}>Vote {name}</button>
         ))}
@@ -321,7 +328,7 @@ function RankedBallot({ election, active, run, setInfo }: {
           const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
           const hash = accepted.acceptance?.hash;
           setInfo(hash
-            ? `Encrypted ranking accepted. Signed acceptance ${hash.slice(0, 16)}… does not reveal the order. Accepted ballots are published at close, ordered by credential.`
+            ? rememberAcceptance(election.id, hash, `Encrypted ranking accepted. Signed acceptance ${hash} does not reveal the order. Accepted ballots are published at close, ordered by credential. Check this hash on the bulletin.`)
             : `Encrypted ranking accepted. Ballot id ${built.id.slice(0, 16)}…`);
         })}>Submit ranking</button>
         <button type="button" className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
@@ -386,6 +393,16 @@ function Verify({ election }: { election: Election | null }) {
 
 function Board({ election }: { election: Election | null }) {
   const [view, setView] = useState<{ size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[] } | null>(null);
+  const [hash, setHash] = useState('');
+  const [inclusion, setInclusion] = useState<string>('');
+  const [inclusionError, setInclusionError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!election) return;
+    try {
+      const stored = sessionStorage.getItem(`vvp-acceptance:${election.id}`);
+      if (stored) setHash(stored);
+    } catch { /* private mode */ }
+  }, [election?.id]);
   if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
   return (
     <div className="space-y-3">
@@ -399,6 +416,28 @@ function Board({ election }: { election: Election | null }) {
           ))}
         </div>
       ) : <button className="rounded border border-line px-4 py-2 text-sm" onClick={async () => setView(await api(`/api/elections/${election.id}/board`))}>Load board</button>}
+      <form className="space-y-2" onSubmit={(event) => {
+        event.preventDefault();
+        setInclusion('');
+        setInclusionError(null);
+        api<{ hash: string; accepted: boolean; published: boolean; included: boolean; payloadHex: string | null; note: string }>(paths.inclusion(election.id, hash.trim()))
+          .then((body) => {
+            const payloadOk = body.payloadHex === null ? null : bytesToHex(sha256(hexToBytes(body.payloadHex))) === body.hash;
+            setInclusion([
+              `Accepted: ${body.accepted}. Published: ${body.published}. Included: ${body.included}.`,
+              body.note,
+              payloadOk === null ? 'No public payload yet, so this page did not hash one.' : (payloadOk ? 'This browser hashed the returned payload and it matches the acceptance hash.' : 'This browser hashed the returned payload and it does not match the acceptance hash.'),
+            ].join('\n'));
+          })
+          .catch((err: unknown) => setInclusionError(err instanceof Error ? err.message : String(err)));
+      }}>
+        <label className="block text-sm">Acceptance hash
+          <input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2 font-mono text-xs" value={hash} onChange={(e) => setHash(e.target.value)} spellCheck={false} />
+        </label>
+        <button className="rounded border border-line px-4 py-2 text-sm" type="submit">Check inclusion</button>
+      </form>
+      {inclusionError && <p role="alert" className="text-sm text-fail">{inclusionError}</p>}
+      {inclusion && <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{inclusion}</pre>}
       {!view && <p className="text-sm text-ink-faint">Nothing loaded.</p>}
       {view && <>
         <p className="break-all font-mono text-xs text-ink-muted">root {view.root || 'empty'} · frozen {String(view.frozen)} · entries {view.size}</p>

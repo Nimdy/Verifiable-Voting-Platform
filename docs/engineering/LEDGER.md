@@ -157,6 +157,12 @@ Chromium at 1280×900 opened Research. The catalog banner said `Checked by lake:
 
 Chromium at 1280×900 opened Research and displayed `vvp-ristretto-1 · ristretto255 · exponential ElGamal`, `ElectionGuard compatible: false`, and the Pedersen H hex from that response. At 390×844 the inspector section was visible. The page reported no console errors.
 
+## 2026-12-02 — acceptance inclusion
+
+`packages/host` `npx tsx src/http-qualify.ts` passed. `apps/platform` `npm run typecheck` and `npm test` passed. Before close, the accepted hash returned `accepted: true`, `published: false`, `included: false`, and no payload. An unknown 32-byte hash returned 404. After close, the same hash returned `published: true` and `included: true`. `verifyInclusion` accepted the returned proof, and the payload's SHA-256 was the acceptance hash. The response did not contain the voter secret.
+
+Chromium at 1280×900 selected the synthetic election, rejected an unknown hash, and after close displayed `Accepted: true. Published: true. Included: true.` The page hashed the returned payload and reported that it matched. The earlier pass on the same election, before the close request, displayed `Published: false`. At 390×844 the Check inclusion button was visible. The only console error was the intentional 404 for the unknown hash.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree.

@@ -47,6 +47,7 @@ describe('api paths', () => {
     expect(paths.transcript(id, true)).toBe('/api/elections/ab12/transcript?download=1');
     expect(paths.verify(id)).toBe('/api/elections/ab12/verify');
     expect(paths.board(id)).toBe('/api/elections/ab12/board');
+    expect(paths.inclusion(id, 'ab'.repeat(32))).toBe(`/api/elections/ab12/inclusion/${'ab'.repeat(32)}`);
     expect(paths.adversaryScenarios()).toBe('/api/adversary/scenarios');
     expect(paths.adversaryRun()).toBe('/api/adversary/run');
     expect(paths.researchAtlas()).toBe('/api/research/atlas');

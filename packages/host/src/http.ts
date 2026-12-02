@@ -94,6 +94,11 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
           const contest = url.searchParams.get('contest') ?? undefined;
           return send(res, 200, host.boardView(id, contest));
         }
+        if (req.method === 'GET' && action === 'inclusion' && parts[4]) {
+          const row = host.inclusion(id, parts[4]);
+          if (!row) return send(res, 404, { error: 'no signed acceptance for that hash' });
+          return send(res, 200, row);
+        }
         if (req.method === 'GET' && action === 'acceptance' && parts[4]) {
           const row = host.acceptance(id, parts[4]);
           if (!row) return send(res, 404, { error: 'no signed acceptance for that hash' });
