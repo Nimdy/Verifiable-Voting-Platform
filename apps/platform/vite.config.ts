@@ -25,6 +25,17 @@ function referenceTsResolver() {
 export default defineConfig({
   plugins: [referenceTsResolver(), react(), tailwindcss()],
   resolve: { alias: { '@engine': referenceSrc } },
+  optimizeDeps: {
+    // Crawl the research modules at server start. Discovering
+    // @noble/post-quantum on the first Research click reloads the page and
+    // drops the tab back to Elections.
+    entries: [
+      'index.html',
+      '../../packages/research/src/miller-bach.mjs',
+      '../../packages/research/src/checkpoint-pq.mjs',
+      '../../packages/research/src/transcript-fixture.mjs',
+    ],
+  },
   server: {
     host: '127.0.0.1',
     port: 5174,

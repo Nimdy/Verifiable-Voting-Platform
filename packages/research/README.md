@@ -4,7 +4,7 @@ Standalone mathematics and property-check lab for the Verifiable Voting Platform
 
 ## Run the tests
 
-From this directory, with Node's built-in test runner (no dependencies, no network):
+From this directory, after `npm install`, with Node's built-in test runner (no network during the test run):
 
 ```bash
 npm test
@@ -26,7 +26,8 @@ That runs `node --test test/*.test.mjs`.
 - The Schoenfeld bound is named and **not** re-verified to `10^9`.
 - `miller-bach.mjs` runs prime bases through `floor(2 (ln n)^2)` on 200 odd integers from 900001. Both recorded runs agreed with trial division and were slower than the seven-base test. Bach 1990 was not re-read. The sample does not prove GRH and does not change the voting profile.
 - There is no novel cipher. Public zeta zeros and prime distributions are not secret entropy. A future cipher would need a new hypothesis with a security definition. This package does not invent one.
-- `adaptive-pcm` is an audio codec. It is not ported and must not be applied to election transcripts.
+- `checkpoint-pq.mjs` measures one hybrid ed25519 + ML-DSA-65 signature over a public root. It is not imported by the election host and it is not activated in voting. The measurement does not make ballot encryption quantum-resistant.
+- `compression.mjs` checks gzip and brotli exact restoration of one synthetic transcript. It is not a general election codec. `adaptive-pcm` is an audio codec. It is not ported and must not be applied to election transcripts.
 - No age encryption, no GPU/DGX deploy, and no hosted-AI client.
 
 ## Provenance

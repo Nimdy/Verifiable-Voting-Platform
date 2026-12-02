@@ -38,6 +38,22 @@ export const atlas = Object.freeze([
     limitation: 'No cipher is specified or prototyped here. This finding does not change the voting profile.',
   }),
   Object.freeze({
+    id: 'hybrid-mldsa-checkpoint',
+    statement:
+      'One experimental hybrid checkpoint over a random 32-byte root verified under the policy hybrid-ed25519-ml-dsa-65. ML-DSA-65 (FIPS 204, @noble/post-quantum 0.7.0) produced a 1952-byte public key and a 3309-byte signature. The ed25519 half was 64 bytes. An ed25519-only bundle, a missing ML-DSA half, and a flipped last nibble of either signature were rejected.',
+    status: 'computed-here',
+    limitation:
+      'The adapter is not activated in voting. A checkpoint signature does not make exponential ElGamal or the zero-knowledge proofs quantum-resistant. One Node run signed in about 49 ms and verified in about 3.4 ms. Two Chromium runs signed in 28.70 ms and 37.00 ms and verified in 3.90 ms and 3.40 ms. Those times are single observations.',
+  }),
+  Object.freeze({
+    id: 'synthetic-transcript-compression',
+    statement:
+      'gzip and brotli restored one canonical synthetic transcript of 32 records. The raw encoding was 5987 bytes, gzip was 366 bytes, and brotli was 272 bytes. The browser gzip path also restored 5987 bytes to 366 bytes.',
+    status: 'computed-here',
+    limitation:
+      'This is one deterministic fixture, not a general election-transcript codec. Assurance is unchanged. adaptive-pcm was not used. The byte counts are from Node 22 zlib and the browser CompressionStream on this machine.',
+  }),
+  Object.freeze({
     id: 'critical-line-samples',
     statement:
       'checkFirstZeros evaluates |zeta(1/2+it)| at the first ten published zero heights with a truncated Dirichlet eta series. The heights are cited constants, not zeros discovered here.',

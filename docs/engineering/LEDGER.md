@@ -23,7 +23,8 @@ The baseline matrix in `completion-matrix.json` is frozen at that commit. Curren
 
 - ElectionGuard interoperability of the ristretto profile. Rejected. A finite-field profile would be a separate pinned parameter set.
 - A new cipher from zeta zeros or prime tables. Rejected. Those values are public and are not entropy.
-- Treating the platform as quantum-resistant because a checkpoint could later use a post-quantum signature. Rejected. See `PQ_AND_FORMAL.md`.
+- Treating the platform as quantum-resistant because a checkpoint could later use a post-quantum signature. Rejected. The measured hybrid adapter stays outside the voting path. See `PQ_AND_FORMAL.md`.
+- Treating gzip or brotli of one synthetic transcript as an assurance improvement or as a general election codec. Rejected. Exact restoration was checked. adaptive-pcm was not used.
 - Treating property checks as formal proofs. Rejected. The Lean modules are an abstract model. They do not prove that the TypeScript, Rust, or PostgreSQL code refines that model.
 - Confirming a digital tally with a contradictory paper sample. The illustrative BRAVO check did not confirm. That is the result, not a failure of the test.
 
@@ -69,6 +70,14 @@ The PostgreSQL adapter stores its signature in the same transaction as well. The
 ## 2026-12-02 — Miller–Bach sample
 
 `packages/research` `npm test` passed, including `runMillerBachExperiment`. The frozen spec hashes before execution. The sample is the 200 odd integers from 900001 through 900399. Prime-base Miller–Rabin through `floor(2 (ln n)^2)` agreed with trial division on every value (`disagreements: 0`). The first run took about 2.35 ms against a 0.14 ms baseline. The full-suite run took about 3.35 ms against a 0.45 ms baseline. Both reported `candidate-worse`. Bach's 1990 paper was not re-read. The result does not prove the extended Riemann hypothesis, does not strengthen the ristretto profile, and does not change the Curve25519 prime or the group order.
+
+## 2026-12-02 — hybrid checkpoint and one synthetic transcript
+
+`packages/research` `npm test` passed (13 tests) after the ML-DSA adapter and the compression measurement. `measureCheckpoint` accepted a hybrid ed25519 + ML-DSA-65 bundle and rejected an ed25519-only bundle, a missing ML-DSA half, and a flipped last nibble of either signature. Sizes were 1952, 3309, and 64 bytes. One Node run signed in about 49.1 ms and verified in about 3.4 ms. `activatedInVoting` and `quantumResistantBallots` stayed false. The election host does not import the module.
+
+`measureCompression(32)` restored a canonical synthetic transcript: 5987 raw bytes, 366 gzip bytes, 272 brotli bytes. Assurance is unchanged. This is not adaptive-pcm.
+
+Chromium at 1280×900 opened Research, recomputed the five zeta magnitudes, and ran the sample. The page showed disagreements 0 of 200, conditional 4.60 ms against a seven-base 1.90 ms (`candidate-worse`), proves GRH false, downgrade rejected, quantum-resistant ballots false, and gzip exact restoration of 5987 bytes to 366. The same button was visible at 390×844. The page reported no console errors. A second run after the Vite restart also passed, with the sample at 4.30 ms against 0.50 ms and the checkpoint at 37.00 ms sign and 3.40 ms verify. The sizes and the exact restoration did not change. The first attempt had failed closed because the lab imported `node:crypto`; the harness now uses `@noble/hashes`. A cold Vite server also reloaded the page when it first optimized `@noble/post-quantum`, which reset the tab to Elections. The dev server now crawls those research modules at startup.
 
 ## Servers left running
 

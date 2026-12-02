@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 
 // Lab harness only. A seed is a fixture label, never key material.
 // Refusing accessesLiveElection does not implement an election control.
@@ -39,8 +40,8 @@ function immutable(value) {
 
 export function freezeSpec(spec) {
   const canonical = canonicalJson(spec);
-  const sha256 = createHash('sha256').update(canonical, 'utf8').digest('hex');
-  return immutable({ sha256, canonical });
+  const digest = bytesToHex(sha256(new TextEncoder().encode(canonical)));
+  return immutable({ sha256: digest, canonical });
 }
 
 function record(fields) {

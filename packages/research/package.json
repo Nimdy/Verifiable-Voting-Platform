@@ -6,5 +6,10 @@
   "description": "Standalone mathematics and cryptography research lab. Public mathematics only. No election machinery and no cipher.",
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.9.1",
+    "@noble/hashes": "^1.8.0",
+    "@noble/post-quantum": "^0.7.0"
   }
 }

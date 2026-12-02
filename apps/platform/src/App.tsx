@@ -341,14 +341,34 @@ function Adversary() {
 
 function Research() {
   const [rows, setRows] = useState<{ t: number; magnitude: number }[] | null>(null);
+  const [lab, setLab] = useState<string>('No research run in this session.');
+  const [labBusy, setLabBusy] = useState(false);
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Mathematics lab</h1>
+      <p className="text-sm text-ink-muted">These controls run code in this browser. They do not read an election database and they do not change a tally. A displayed number comes from that run.</p>
       <p className="text-sm text-ink-muted">Cited imaginary parts of the first five zeta zeros, checked here with the Dirichlet eta series (400 terms). A small magnitude is a numerical check, not a proof of the Riemann hypothesis. These values are not secret entropy and they do not change the voting cryptography.</p>
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => setRows(zeroMagnitudes(400))}>Recompute magnitudes</button>
-      {!rows && <p className="text-sm text-ink-faint">Nothing computed in this session.</p>}
-      {rows && <ul className="font-mono text-sm text-ink-muted">{rows.map((r) => <li key={r.t}>t={r.t.toFixed(6)} |zeta|={r.magnitude.toExponential(3)}</li>)}</ul>}
-      <p className="text-sm text-ink-faint">No novel cipher is proposed. The donor research recorded that conclusion on 2026-12-01, and this page does not reopen it.</p>
+      {!rows && <p className="text-sm text-ink-faint">Zeta sample: not computed in this session.</p>}
+      {rows && <ul className="font-mono text-sm text-ink-muted">{rows.map((r) => <li key={r.t}>t={r.t.toFixed(6)} |zeta|={r.magnitude.toExponential(3)} · computed here</li>)}</ul>}
+      <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => {
+        setLabBusy(true);
+        import('./lab').then((mod) => mod.runLab()).then((report) => {
+          setLab([
+            `Miller–Bach sample: ${report.miller.status}, disagreements ${report.miller.disagreements} of ${report.miller.count}.`,
+            `Timing: conditional ${report.miller.candidateMs.toFixed(2)} ms, seven-base ${report.miller.baselineMs.toFixed(2)} ms, ${report.miller.relation}.`,
+            `Voting parameters unchanged: ${report.miller.votingProfileUnchanged}. Proves GRH: ${report.miller.provesGrh}. State: demonstrated on this sample, not formally verified.`,
+            `Checkpoint: ${report.checkpoint.standard}, public key ${report.checkpoint.publicKeyBytes} bytes, signature ${report.checkpoint.signatureBytes} bytes, ed25519 signature ${report.checkpoint.ed25519SignatureBytes} bytes.`,
+            `Sign ${report.checkpoint.signMs.toFixed(2)} ms, verify ${report.checkpoint.verifyMs.toFixed(2)} ms. Hybrid accepted: ${report.checkpoint.pass}. Downgrade rejected: ${report.checkpoint.downgradeRejected}.`,
+            `State: experimental and not activated in voting. Quantum-resistant ballots: ${report.checkpoint.quantumResistantBallots}.`,
+            `Synthetic transcript gzip: ${report.compression.gzipBytes} bytes from ${report.compression.rawBytes}. Exact restoration: ${report.compression.exact}. This is not a general election codec.`,
+          ].join('\n\n'));
+        }).catch((err: unknown) => {
+          setLab(`Research run failed closed: ${err instanceof Error ? err.message : String(err)}`);
+        }).finally(() => setLabBusy(false));
+      }}>{labBusy ? 'Running research…' : 'Run research sample'}</button>
+      <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{lab}</pre>
+      <p className="text-sm text-ink-faint">No novel cipher is proposed. The donor research recorded that conclusion on 2026-12-01, and this page does not reopen it. Rejected: treating a checkpoint signature as quantum-resistant ballot encryption.</p>
     </div>
   );
 }

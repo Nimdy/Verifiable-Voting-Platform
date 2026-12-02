@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import { atlas, atlasById } from '../src/atlas.mjs';
 import { compareHeldOut, freezeSpec, runExperiment } from '../src/experiments.mjs';
 import { runMillerBachExperiment } from '../src/miller-bach.mjs';
+import { measureCheckpoint } from '../src/checkpoint-pq.mjs';
+import { measureCompression } from '../src/compression.mjs';
 import {
   compareTrial,
   DETERMINISTIC_BASES,
@@ -252,6 +256,54 @@ test('Miller–Bach sample agrees with trial division and does not retune the pr
   assert.ok(run.specSha256.length === 64);
 });
 
+test('hybrid ML-DSA checkpoint rejects a stripped signature', () => {
+  const report = measureCheckpoint();
+  assert.equal(report.pass, true);
+  assert.equal(report.publicKeyBytes, 1952);
+  assert.equal(report.signatureBytes, 3309);
+  assert.equal(report.ed25519SignatureBytes, 64);
+  assert.equal(report.downgradeRejected, true);
+  assert.equal(report.activatedInVoting, false);
+  assert.equal(report.quantumResistantBallots, false);
+  assert.equal(report.ballotEncryptionUnchanged, true);
+});
+
+function sourceFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === 'dist' || name === 'out') continue;
+    const abs = path.join(dir, name);
+    const st = statSync(abs);
+    if (st.isDirectory()) out.push(...sourceFiles(abs));
+    else if (/\.(mjs|cjs|js|ts|tsx)$/.test(name)) out.push(abs);
+  }
+  return out;
+}
+
+test('the election host and the reference engine do not import the checkpoint adapter', () => {
+  const repo = path.resolve(import.meta.dirname, '../../..');
+  const roots = [path.join(repo, 'packages/host'), path.join(repo, 'reference')];
+  const hits = [];
+  for (const root of roots) {
+    for (const file of sourceFiles(root)) {
+      const text = readFileSync(file, 'utf8');
+      if (text.includes('checkpoint-pq') || text.includes('@noble/post-quantum')) hits.push(file);
+    }
+  }
+  assert.deepEqual(hits, []);
+});
+
+test('gzip and brotli restore the synthetic transcript', () => {
+  const report = measureCompression(32);
+  assert.equal(report.pass, true);
+  assert.equal(report.gzipExact, true);
+  assert.equal(report.brotliExact, true);
+  assert.ok(report.gzipBytes < report.rawBytes);
+  assert.ok(report.brotliBytes < report.rawBytes);
+  assert.equal(report.notAdaptivePcm, true);
+  assert.equal(report.assuranceUnchanged, true);
+});
+
 test('lifecycle allows only the six forward edges', () => {
   const phases = ['draft', 'registration', 'opening', 'casting', 'closed', 'tallying', 'published'];
   const legal = [
@@ -353,5 +405,16 @@ test('atlas entries are labeled and do not claim a proof or a cipher', () => {
   assert.match(atlasById('no-novel-cipher').statement, /not secret entropy/);
   assert.match(atlasById('grh-vs-unconditional-primality').statement, /not a speedup/);
   assert.equal(atlasById('critical-line-samples').status, 'computed-here');
+  assert.equal(atlasById('hybrid-mldsa-checkpoint').status, 'computed-here');
+  assert.match(atlasById('hybrid-mldsa-checkpoint').statement, /1952/);
+  assert.match(atlasById('hybrid-mldsa-checkpoint').statement, /3309/);
+  assert.match(atlasById('hybrid-mldsa-checkpoint').limitation, /does not make exponential ElGamal/);
+  assert.match(atlasById('hybrid-mldsa-checkpoint').limitation, /not activated in voting/);
+  assert.equal(atlasById('synthetic-transcript-compression').status, 'computed-here');
+  assert.match(atlasById('synthetic-transcript-compression').statement, /5987/);
+  assert.match(atlasById('synthetic-transcript-compression').statement, /366/);
+  assert.match(atlasById('synthetic-transcript-compression').statement, /272/);
+  assert.match(atlasById('synthetic-transcript-compression').limitation, /not a general election-transcript codec/);
+  assert.match(atlasById('synthetic-transcript-compression').limitation, /adaptive-pcm was not used/);
   assert.equal(atlas.some((entry) => /novel cipher is (specified|offered|proved)/i.test(entry.statement)), false);
 });

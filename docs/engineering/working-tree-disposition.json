@@ -523,7 +523,7 @@
       "milestone": "M6",
       "baselineStatus": "not-started",
       "workingTreeStatus": "research-only",
-      "evidence": "docs/engineering/PQ_AND_FORMAL.md. No post-quantum algorithm is implemented. The platform is not quantum-resistant."
+      "evidence": "packages/research checkpoint-pq.mjs measures hybrid ed25519 + ML-DSA-65 and rejects a stripped signature. Chromium ran it from the Research tab. It is not activated in voting and does not make ballots quantum-resistant. SPHINCS+ and lattice ballot proofs were not started."
     },
     {
       "number": 71,
@@ -531,7 +531,7 @@
       "milestone": "M7",
       "baselineStatus": "not-started",
       "workingTreeStatus": "research-only",
-      "evidence": "Property checks in packages/research passed. No proof assistant ran. These are not formal proofs."
+      "evidence": "formal/VvpFoundations lake build succeeded on Lean 4.16.0 with no sorry. The theorems are an abstract model and do not refine the TypeScript, Rust, or PostgreSQL code. Property tests are not proofs."
     },
     {
       "number": 72,
