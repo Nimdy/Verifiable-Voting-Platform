@@ -144,6 +144,8 @@ export interface Election {
   contest: string;
   candidates: string[];
   profile: 'society' | 'governance' | 'polling-place';
+  /** Absent on an election created before ranked ballots. Treat that as plurality. */
+  method?: 'plurality' | 'borda';
   selectionLimit: number;
   trustees: number;
   threshold: number;

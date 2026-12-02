@@ -5,10 +5,12 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { issueCredential } from '../../../reference/src/credentials.ts';
 import { encryptSelection } from '../../../reference/src/election.ts';
+import { encryptRanking, rankedSigningBytes } from '../../../reference/src/ranked.ts';
 import { sign } from '../../../reference/src/credentials.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
 import { bytesToHex } from '@noble/hashes/utils';
 import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import type { BitProof, SumProof } from '../../../reference/src/proofs.ts';
 import { coordinatorKey } from '../../roles/src/remote-dkg.ts';
 import { spawnPreparedTrustee, stopLive, writeTrusteeNode, type LiveTrustee } from './remote-trustees.ts';
 import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
@@ -381,6 +383,125 @@ check('each leaf tallies on its own board and the empty contest stays zero', () 
     assert.equal(clubTally.transcriptJson.includes(share), false);
     assert.equal(leafText.includes(share), false);
   }
+});
+
+await assert.rejects(() => host.create({
+  contest: 'Public ranking',
+  candidates: ['Ada', 'Grace', 'Lin'],
+  trustees: 1,
+  threshold: 1,
+  profile: 'governance',
+  method: 'borda',
+}), /Borda/);
+await assert.rejects(() => host.create({
+  contest: 'Ranked club',
+  trustees: 1,
+  threshold: 1,
+  profile: 'society',
+  method: 'borda',
+  spec: {
+    title: 'Ranked club',
+    contests: [
+      { id: 'chair', title: 'Chair', tags: [], candidates: ['Ada', 'Grace'] },
+    ],
+  },
+}), /Borda/);
+
+const ranked = await host.create({
+  contest: 'Board chair',
+  candidates: ['Ada', 'Grace', 'Lin'],
+  trustees: 2,
+  threshold: 2,
+  profile: 'society',
+  method: 'borda',
+});
+check('a Borda election is one secret ranking and not a selection limit', () => {
+  assert.equal(ranked.method, 'borda');
+  assert.equal(ranked.profile, 'society');
+  assert.equal(ranked.leaves, undefined);
+});
+host.transition(ranked.id, 'registration');
+const rankedCreds = [issueCredential(), issueCredential()];
+const rankedTokens = host.enroll(ranked.id, ['ada', 'grace']);
+rankedCreds.forEach((cred, index) => host.claim(ranked.id, rankedTokens[index]!.voterId, rankedTokens[index]!.pickupToken, pointToHex(cred.pub)));
+host.transition(ranked.id, 'opening');
+host.transition(ranked.id, 'casting');
+const rankedView = host.public(ranked.id);
+
+function bitWire(proof: BitProof) {
+  return {
+    T0g: pointToHex(proof.T0g), T0h: pointToHex(proof.T0h), T1g: pointToHex(proof.T1g), T1h: pointToHex(proof.T1h),
+    c0: proof.c0.toString(10), c1: proof.c1.toString(10), s0: proof.s0.toString(10), s1: proof.s1.toString(10),
+  };
+}
+function sumWire(proof: SumProof) {
+  return { Tg: pointToHex(proof.Tg), Th: pointToHex(proof.Th), c: proof.c.toString(10), s: proof.s.toString(10) };
+}
+function castRanking(cred: ReturnType<typeof issueCredential>, ranking: number[]) {
+  const pk = pointFromHex(rankedView.publicKey);
+  const { ballot } = encryptRanking(pk, ranking);
+  const sig = sign(cred.secret, rankedSigningBytes(electionContext(rankedView.contest, pk, rankedView.candidates), ballot));
+  return {
+    method: 'borda' as const,
+    credentialPub: pointToHex(cred.pub),
+    matrix: ballot.matrix.map((row) => row.map((cell) => ({ a: pointToHex(cell.a), b: pointToHex(cell.b) }))),
+    bitProofs: ballot.bitProofs.map((row) => row.map(bitWire)),
+    rowSums: ballot.rowSums.map(sumWire),
+    colSums: ballot.colSums.map(sumWire),
+    sigR: pointToHex(sig.R),
+    sigS: sig.s.toString(10),
+    ranking,
+  };
+}
+const challenged = castRanking(rankedCreds[0]!, [0, 1, 2]);
+const challengedId = ballotIdOf(challenged.matrix.flat().map((cell) => ({ a: pointFromHex(cell.a), b: pointFromHex(cell.b) })));
+host.spoil(ranked.id, challengedId);
+check('a challenged ranking cannot be cast and a selection is not a ranking', () => {
+  assert.throws(() => host.cast(ranked.id, challenged), /challenged/);
+  assert.throws(() => host.cast(ranked.id, castFor(rankedView, rankedCreds[0]!, 0)), /strict ranking/);
+  const bad = castRanking(rankedCreds[0]!, [0, 1, 2]);
+  bad.rowSums[0]!.c = '1';
+  assert.throws(() => host.cast(ranked.id, bad), /ranking proof rejected/);
+});
+const first = castRanking(rankedCreds[0]!, [0, 1, 2]);
+const second = castRanking(rankedCreds[1]!, [2, 0, 1]);
+host.cast(ranked.id, first);
+host.cast(ranked.id, second);
+check('a ranked cast does not keep the plaintext order', () => {
+  assert.throws(() => host.cast(ranked.id, first), /already voted/);
+  const text = readFileSync(path.join(dir, ranked.id, 'board.sqlite')).toString('latin1');
+  assert.equal(text.includes('"ranking"'), false);
+  for (const cred of rankedCreds) assert.equal(text.includes(cred.secret.toString(10)), false);
+});
+host.transition(ranked.id, 'closed');
+host.transition(ranked.id, 'tallying');
+const rankedTally = await host.tally(ranked.id);
+check('homomorphic Borda totals come from trustee processes', () => {
+  assert.deepEqual(rankedTally.results, [2, 3, 1]);
+  assert.equal(rankedTally.ok, true);
+  const parsed = JSON.parse(rankedTally.transcriptJson) as { kind: string };
+  assert.equal(parsed.kind, 'ranked');
+  assert.equal(host.verify(ranked.id).ok, true);
+  assert.throws(() => host.paperAudit(ranked.id, [2, 3, 1]), /Borda score/);
+  const shares = readdirSync(path.join(dir, ranked.id, 'trustees')).map((name) => {
+    const parsedShare = JSON.parse(readFileSync(path.join(dir, ranked.id, 'trustees', name, 'share.json'), 'utf8')) as { share: string };
+    return parsedShare.share;
+  });
+  for (const share of shares) assert.equal(rankedTally.transcriptJson.includes(share), false);
+});
+const rankedJson = path.join(dir, 'ranked.json');
+writeFileSync(rankedJson, rankedTally.transcriptJson);
+const rankedPy = spawnSync(py, [script, rankedJson], { encoding: 'utf8' });
+check('independent Python verifier accepts the ranked host transcript', () => {
+  assert.equal(rankedPy.status, 0, rankedPy.stderr || rankedPy.stdout);
+});
+const rankedFlipped = JSON.parse(rankedTally.transcriptJson) as { results: number[] };
+rankedFlipped.results = [0, 0, 6];
+const rankedBad = path.join(dir, 'ranked-bad.json');
+writeFileSync(rankedBad, JSON.stringify(rankedFlipped));
+const rankedPyBad = spawnSync(py, [script, rankedBad], { encoding: 'utf8' });
+check('Python verifier rejects a rigged Borda total', () => {
+  assert.notEqual(rankedPyBad.status, 0);
 });
 
 } finally {

@@ -291,7 +291,7 @@
       "milestone": "M3",
       "baselineStatus": "implemented",
       "workingTreeStatus": "implemented",
-      "evidence": "Vite/React, not Next.js. 2026-12-02 Chromium: the voting workspace loaded Rust/WASM vvp-ristretto-1 from a fetched wasm module and the host accepted Vote Ada. The exactly-one sum proof is still TypeScript. A missing module is fail-closed in the standalone qualification page."
+      "evidence": "Vite/React, not Next.js. 2026-12-02 Chromium: the voting workspace loaded Rust/WASM vvp-ristretto-1 from a fetched wasm module and the host accepted Vote Ada. The exactly-one sum proof is still TypeScript. A missing module is fail-closed in the standalone qualification page. The same workspace now ranks a Borda ballot: matrix bits come from Rust/WASM, and the row and column sums stay TypeScript. Instant-runoff is not on this page."
     },
     {
       "number": 37,

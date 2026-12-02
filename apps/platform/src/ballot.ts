@@ -5,16 +5,20 @@ import {
   castBallot,
   challengeBallot,
   electionContext,
+  encrypt,
   encryptSelection,
   issueCredential,
   newSession,
   pointFromHex,
   pointToHex,
   prepareBallot,
+  rankedSigningBytes,
   sign,
   signingBytes,
+  verifyRankingValid,
   type Credential,
   type PreparedBallot,
+  type RankedBallot,
   type Selection,
   type VotingSession,
 } from '@engine';
@@ -153,6 +157,130 @@ export async function buildCastWasm(
       ...(election.contestId ? { contestId: election.contestId } : {}),
     },
   };
+}
+
+export interface RankedCastBundle {
+  id: string;
+  ballot: RankedBallot;
+  randomness: bigint[][];
+  body: {
+    method: 'borda';
+    credentialPub: string;
+    matrix: { a: string; b: string }[][];
+    bitProofs: CastBundle['body']['bitProofs'][];
+    rowSums: CastBundle['body']['sumProof'][];
+    colSums: CastBundle['body']['sumProof'][];
+    sigR: string;
+    sigS: string;
+  };
+}
+
+/**
+ * Encrypt a strict ranking. Each matrix bit is a Rust/WASM ciphertext and bit proof.
+ * Each row and column sum proof is the TypeScript reference. The body has no ranking.
+ */
+export async function buildRankedCastWasm(
+  election: ElectionCrypto,
+  credential: Credential,
+  ranking: number[],
+): Promise<RankedCastBundle> {
+  const width = election.candidates.length;
+  if (ranking.length !== width || new Set(ranking).size !== width || ranking.some((rank) => !Number.isInteger(rank) || rank < 0 || rank >= width)) {
+    throw new Error('ranking must be a permutation of 0..K-1');
+  }
+  const { encryptBit } = await import('./wasm-crypto');
+  const { addCiphertexts, mod, N, proveSumEqual } = await import('@engine');
+  const pk = pointFromHex(election.publicKey);
+  const matrix: RankedBallot['matrix'] = [];
+  const bitProofs: RankedBallot['bitProofs'] = [];
+  const randomness: bigint[][] = [];
+  for (let candidate = 0; candidate < width; candidate++) {
+    matrix[candidate] = [];
+    bitProofs[candidate] = [];
+    randomness[candidate] = [];
+    for (let rank = 0; rank < width; rank++) {
+      const bit = await encryptBit(election.publicKey, ranking[candidate] === rank ? 1 : 0);
+      const ciphertext = { a: pointFromHex(bit.a), b: pointFromHex(bit.b) };
+      matrix[candidate]!.push(ciphertext);
+      bitProofs[candidate]!.push({
+        T0g: pointFromHex(bit.t0g),
+        T0h: pointFromHex(bit.t0h),
+        T1g: pointFromHex(bit.t1g),
+        T1h: pointFromHex(bit.t1h),
+        c0: BigInt(`0x${bit.c0}`),
+        c1: BigInt(`0x${bit.c1}`),
+        s0: BigInt(`0x${bit.s0}`),
+        s1: BigInt(`0x${bit.s1}`),
+      });
+      randomness[candidate]!.push(mod(bit.randomness, N));
+    }
+  }
+  const rowSums = matrix.map((row, candidate) => {
+    const sum = randomness[candidate]!.reduce((acc, value) => mod(acc + value, N), 0n);
+    return proveSumEqual(pk, addCiphertexts(row), sum, 1);
+  });
+  const colSums = matrix[0]!.map((_, rank) => {
+    const column = matrix.map((row) => row[rank]!);
+    const sum = randomness.reduce((acc, row) => mod(acc + row[rank]!, N), 0n);
+    return proveSumEqual(pk, addCiphertexts(column), sum, 1);
+  });
+  const ballot: RankedBallot = { matrix, bitProofs, rowSums, colSums };
+  if (!verifyRankingValid(pk, ballot)) throw new Error('ranking proof rejected before it was sent');
+  const ctx = electionContext(election.contest, pk, election.candidates);
+  const sig = sign(credential.secret, rankedSigningBytes(ctx, ballot));
+  const id = bytesToHex(sha256(concatBytes(...matrix.flatMap((row) => row.flatMap((cell) => [cell.a.toRawBytes(), cell.b.toRawBytes()])))));
+  const proofWire = (proof: RankedBallot['bitProofs'][number][number]) => ({
+    T0g: pointToHex(proof.T0g),
+    T0h: pointToHex(proof.T0h),
+    T1g: pointToHex(proof.T1g),
+    T1h: pointToHex(proof.T1h),
+    c0: proof.c0.toString(10),
+    c1: proof.c1.toString(10),
+    s0: proof.s0.toString(10),
+    s1: proof.s1.toString(10),
+  });
+  const sumWire = (proof: RankedBallot['rowSums'][number]) => ({
+    Tg: pointToHex(proof.Tg),
+    Th: pointToHex(proof.Th),
+    c: proof.c.toString(10),
+    s: proof.s.toString(10),
+  });
+  return {
+    id,
+    ballot,
+    randomness,
+    body: {
+      method: 'borda',
+      credentialPub: pointToHex(credential.pub),
+      matrix: matrix.map((row) => row.map((cell) => ({ a: pointToHex(cell.a), b: pointToHex(cell.b) }))),
+      bitProofs: bitProofs.map((row) => row.map(proofWire)),
+      rowSums: rowSums.map(sumWire),
+      colSums: colSums.map(sumWire),
+      sigR: pointToHex(sig.R),
+      sigS: sig.s.toString(10),
+    },
+  };
+}
+
+/** Recompute the matrix from revealed randomness. A match attests the displayed ranking and spoils that ballot. */
+export function auditRanking(
+  election: ElectionCrypto,
+  ballot: RankedBallot,
+  randomness: bigint[][],
+  ranking: number[],
+): boolean {
+  const pk = pointFromHex(election.publicKey);
+  const width = ranking.length;
+  if (ballot.matrix.length !== width || randomness.length !== width) return false;
+  for (let candidate = 0; candidate < width; candidate++) {
+    if (ballot.matrix[candidate]!.length !== width || randomness[candidate]!.length !== width) return false;
+    for (let rank = 0; rank < width; rank++) {
+      const expected = encrypt(pk, ranking[candidate] === rank ? 1n : 0n, randomness[candidate]![rank]!);
+      const cell = ballot.matrix[candidate]![rank]!;
+      if (!expected.a.equals(cell.a) || !expected.b.equals(cell.b)) return false;
+    }
+  }
+  return verifyRankingValid(pk, ballot);
 }
 
 /** Encrypt and sign in the browser. The wire body has ciphertexts and proofs, not the choice. */

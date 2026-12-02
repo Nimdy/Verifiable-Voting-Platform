@@ -95,6 +95,12 @@ Chromium at 1280×900 created a two-contest club ballot through the page, claime
 
 `docker compose -p vvp-lab build` produced the host image. The first build failed because the browser bundle imports the generated wasm package, which is not source, so that bundle is not in the image. The image binds `0.0.0.0` via `VVP_BIND`. A workstation process without that variable stays on loopback. The lab project published `127.0.0.1:8790` and left the dev host on 8787 running. Health returned ok. Creating a synthetic 1-of-1 society election returned a draft id and a public key. The Postgres service started and was not used by the host. `compose down -v` removed the project and the data volume. This is not a pilot.
 
+## 2026-12-02 — Borda rankings on the host
+
+`packages/host` `npm test` passed. A society election with `method: "borda"` accepts a strict ranking as a permutation matrix. Governance and a hierarchical spec are rejected for that method. A challenged matrix cannot be cast, a plurality selection is rejected, and a broken row-sum proof is rejected. Two rankings, `[0, 1, 2]` and `[2, 0, 1]` over Ada, Grace, and Lin, tallied to `[2, 3, 1]` through the trustee processes. The joint scalar was not assembled. The Python verifier accepted that transcript and rejected a flipped total. The board file did not contain the plaintext order or a credential secret. Paper comparison throws because a Borda score is not a ballot count. Instant-runoff was not added to the host.
+
+Chromium at 1280×900 created that method from the page, claimed two credentials, challenged the displayed order, cast it, and was refused on a second cast from the same credential. A second credential cast the same order. The three cast posts carried `method: "borda"`, a 3×3 matrix, and no ranking field. The public log stayed empty until close, then showed two entries. The tally line was `4, 2, 0`. Verification reported no failed checks. The paper button was disabled. At 390×844 the ranking heading, a move button, and Submit ranking were visible after scroll. The only console message was the expected HTTP 400. Each matrix bit was encrypted by the Rust/WASM path. The row and column sum proofs are still the TypeScript reference. This is not a pilot.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

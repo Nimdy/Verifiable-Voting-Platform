@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchJson as api, type Election } from './api';
-import { audit, buildCastWasm, freshCredential, governanceSignature } from './ballot';
+import { audit, auditRanking, buildCastWasm, buildRankedCastWasm, freshCredential, governanceSignature } from './ballot';
 import { zeroMagnitudes } from './zeta';
 import { runElection, verifyTranscript } from '@engine';
 
@@ -73,6 +73,7 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
   const [trustees, setTrustees] = useState(3);
   const [threshold, setThreshold] = useState(2);
   const [profile, setProfile] = useState('society');
+  const [method, setMethod] = useState<'plurality' | 'borda'>('plurality');
   const [hierarchical, setHierarchical] = useState(false);
   return (
     <form className="space-y-3" onSubmit={(e) => {
@@ -94,12 +95,19 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
         });
         return;
       }
-      onCreate({ contest, candidates: candidates.split(',').map((s) => s.trim()).filter(Boolean), trustees, threshold, profile });
+      onCreate({
+        contest,
+        candidates: candidates.split(',').map((s) => s.trim()).filter(Boolean),
+        trustees,
+        threshold,
+        profile: method === 'borda' ? 'society' : profile,
+        method: hierarchical ? 'plurality' : method,
+      });
     }}>
       <h1 className="text-xl">Elections</h1>
       <label className="block text-sm">Contest<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={contest} onChange={(e) => setContest(e.target.value)} /></label>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={hierarchical} onChange={(e) => { setHierarchical(e.target.checked); if (e.target.checked) setProfile('society'); }} />
+        <input type="checkbox" className="mt-1" checked={hierarchical} onChange={(e) => { setHierarchical(e.target.checked); if (e.target.checked) { setProfile('society'); setMethod('plurality'); } }} />
         <span>Two-contest club ballot. Chair is Ada or Grace. Budget is Spend or Save. One credential votes once in each contest. The candidate box is not used.</span>
       </label>
       <label className="block text-sm">Candidates, comma-separated<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={candidates} onChange={(e) => setCandidates(e.target.value)} disabled={hierarchical} /></label>
@@ -107,8 +115,15 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
         <label className="text-sm">Trustees<input className="mt-1 block w-24 rounded border border-line bg-surface-2 px-3 py-2" type="number" min={1} value={trustees} onChange={(e) => setTrustees(Number(e.target.value))} /></label>
         <label className="text-sm">Threshold<input className="mt-1 block w-24 rounded border border-line bg-surface-2 px-3 py-2" type="number" min={1} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} /></label>
       </div>
+      <label className="block text-sm">Counting
+        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={hierarchical ? 'plurality' : method} onChange={(e) => setMethod(e.target.value as 'plurality' | 'borda')} disabled={hierarchical}>
+          <option value="plurality">select candidates (secret)</option>
+          <option value="borda">strict ranking, Borda count (secret)</option>
+        </select>
+      </label>
+      <p className="text-xs text-ink-faint">Instant-runoff stays in the reference mixnet. It publishes the anonymized rankings, so this host does not offer it.</p>
       <label className="block text-sm">Profile
-        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={hierarchical ? 'society' : profile} onChange={(e) => setProfile(e.target.value)} disabled={hierarchical}>
+        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={hierarchical || method === 'borda' ? 'society' : profile} onChange={(e) => setProfile(e.target.value)} disabled={hierarchical || method === 'borda'}>
           <option value="society">society (secret ballot)</option>
           <option value="governance">governance (public choice)</option>
           <option value="polling-place">polling-place (paper is the record)</option>
@@ -192,7 +207,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Voting</h1>
-      <p className="text-sm text-ink-muted">{election.contest} · {election.phase} · {election.profile}</p>
+      <p className="text-sm text-ink-muted">{election.contest} · {election.phase} · {election.profile}{election.method === 'borda' ? ' · Borda ranking' : ''}</p>
       <p className="text-sm text-ink-muted">{engine}</p>
       <label className="block text-sm">Voter id<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={voterId} onChange={(e) => setVoterId(e.target.value)} /></label>
       <label className="block text-sm">Pickup token<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2 font-mono" value={token} onChange={(e) => setToken(e.target.value)} /></label>
@@ -207,7 +222,9 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
         setInfo('Credential created in this browser. The secret was not sent to the host.');
       })}>Create credential and claim</button>
       {Object.keys(held).length > 0 && <ul className="font-mono text-xs text-ink-faint">{Object.values(held).map((row) => <li key={row.voterId}>{row.voterId} {row.pub.slice(0, 24)}…</li>)}</ul>}
-      {election.leaves && election.leaves.length > 0 ? election.leaves.map((leaf) => (
+      {election.method === 'borda' ? (
+        <RankedBallot election={election} active={active} run={run} setInfo={setInfo} />
+      ) : election.leaves && election.leaves.length > 0 ? election.leaves.map((leaf) => (
         <section key={leaf.id} className="space-y-2 rounded border border-line p-3">
           <h2 className="text-base">{leaf.title}</h2>
           <p className="text-xs text-ink-faint">Accepted {leaf.numBallots}. {leaf.boardRoot ? `Published root ${leaf.boardRoot.slice(0, 16)}…` : 'Not on the public log yet.'}</p>
@@ -252,7 +269,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
           })}>Vote {name}</button>
         ))}
       </div>}
-      {election.profile !== 'governance' && !election.leaves && <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
+      {election.profile !== 'governance' && election.method !== 'borda' && !election.leaves && <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
         if (!active) throw new Error('claim a credential in this browser first');
         const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
         const built = await buildCastWasm(election, cred, 0);
@@ -262,6 +279,64 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
         setInfo(`Challenge of a ballot encrypted as ${election.candidates[0]}: honest audit ${honest}, lied claim ${lied}. That ballot id is now spoiled and cannot be cast.`);
       })}>Challenge a ballot for {election.candidates[0]}</button>}
     </div>
+  );
+}
+
+function RankedBallot({ election, active, run, setInfo }: {
+  election: Election;
+  active: LocalVoter | null;
+  run: (fn: () => Promise<void>) => Promise<void>;
+  setInfo: (s: string) => void;
+}) {
+  const [order, setOrder] = useState(election.candidates);
+  useEffect(() => { setOrder(election.candidates); }, [election.id]);
+  function move(index: number, direction: -1 | 1) {
+    const next = index + direction;
+    if (next < 0 || next >= order.length) return;
+    const copy = order.slice();
+    const [item] = copy.splice(index, 1);
+    copy.splice(next, 0, item!);
+    setOrder(copy);
+  }
+  const ranking = election.candidates.map((name) => order.indexOf(name));
+  return (
+    <section className="space-y-3 rounded border border-line p-3">
+      <h2 className="text-base">Rank the candidates</h2>
+      <p className="text-xs text-ink-faint">Place 1 is the first preference. Each matrix bit is encrypted in Rust/WASM. Each row and column sum proof is the TypeScript reference. The host receives the matrix, not this order. Borda gives {Math.max(election.candidates.length - 1, 0)} points to first place and 0 to last. This is not instant-runoff.</p>
+      <ol className="space-y-2">
+        {order.map((name, index) => (
+          <li key={name} className="flex flex-wrap items-center gap-2">
+            <span className="w-6 text-sm text-ink-muted">{index + 1}</span>
+            <span className="min-w-24 flex-1 text-sm">{name}</span>
+            <button type="button" className="rounded border border-line px-3 py-2 text-sm" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => move(index, -1)}>Up</button>
+            <button type="button" className="rounded border border-line px-3 py-2 text-sm" aria-label={`Move ${name} down`} disabled={index === order.length - 1} onClick={() => move(index, 1)}>Down</button>
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
+          if (!active) throw new Error('claim a credential in this browser first');
+          const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
+          const built = await buildRankedCastWasm(election, cred, ranking);
+          if ('ranking' in built.body) throw new Error('the cast body included the ranking');
+          const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+          const hash = accepted.acceptance?.hash;
+          setInfo(hash
+            ? `Encrypted ranking accepted. Signed acceptance ${hash.slice(0, 16)}… does not reveal the order. Accepted ballots are published at close, ordered by credential.`
+            : `Encrypted ranking accepted. Ballot id ${built.id.slice(0, 16)}…`);
+        })}>Submit ranking</button>
+        <button type="button" className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
+          if (!active) throw new Error('claim a credential in this browser first');
+          const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
+          const built = await buildRankedCastWasm(election, cred, ranking);
+          const honest = auditRanking(election, built.ballot, built.randomness, ranking);
+          const altered = ranking.map((rank) => (rank + 1) % election.candidates.length);
+          const lied = auditRanking(election, built.ballot, built.randomness, altered);
+          await api(`/api/elections/${election.id}/spoil`, { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });
+          setInfo(`Challenge of the displayed ranking: honest audit ${honest}, shifted ranking ${lied}. That ballot id is spoiled and cannot be cast.`);
+        })}>Challenge this ranking</button>
+      </div>
+    </section>
   );
 }
 
@@ -344,10 +419,11 @@ function Paper({ election, run }: { election: Election | null; run: (fn: () => P
       <h1 className="text-xl">Paper record</h1>
       <p className="text-sm text-ink-muted">The illustrative BRAVO check compares hand counts to the digital tally. It does not make a digital election software-independent, and it is not VotingWorks Arlo.</p>
       {election.leaves ? <p className="text-sm text-ink-muted">This election has separate contests. The comparison below is for one published tally, so it does not apply here.</p> : null}
+      {election.method === 'borda' ? <p className="text-sm text-ink-muted">A Borda score is not a count of ballots. Ballot polling does not apply to this election.</p> : null}
       <label className="block text-sm">Paper counts, one integer per candidate
         <input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={counts} onChange={(e) => setCounts(e.target.value)} />
       </label>
-      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={Boolean(election.leaves)} onClick={() => run(async () => {
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={Boolean(election.leaves) || election.method === 'borda'} onClick={() => run(async () => {
         const paperCounts = counts.split(',').map((s) => Number(s.trim()));
         const audit = await api<{ confirmed: boolean; note: string; arloCsv: string }>(`/api/elections/${election.id}/paper`, { method: 'POST', body: JSON.stringify({ paperCounts }) });
         setOut(`${audit.confirmed ? 'BRAVO confirmed the reported winner on this illustrative sample' : 'BRAVO did not confirm — escalate to a full hand count'}\n${audit.note}\n\n${audit.arloCsv}`);

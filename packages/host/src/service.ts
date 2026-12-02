@@ -12,7 +12,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { ed25519 } from '@noble/curves/ed25519';
 import {
-  pointFromHex, pointToHex, scalarFromDecimal, type Point,
+  pointFromHex, pointToHex, scalarFromDecimal, ZERO, type Point,
 } from '../../../reference/src/group.ts';
 import {
   addCiphertexts, discreteLog, type Ciphertext,
@@ -29,7 +29,11 @@ import { BulletinBoard } from '../../../reference/src/bulletin.ts';
 import { verifyTranscript, type Transcript } from '../../../reference/src/verify.ts';
 import { leafContests, validateSpec, verifyStructured, type ElectionResult, type ElectionSpec } from '../../../reference/src/structured.ts';
 import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
-import { transcriptFromJSON, transcriptToJSON } from '../../../reference/src/transcript-json.ts';
+import { rankedTranscriptFromJSON, rankedTranscriptToJSON, transcriptFromJSON, transcriptToJSON } from '../../../reference/src/transcript-json.ts';
+import {
+  bordaBallotTotals, rankedBoardBytes, rankedSigningBytes, verifyRankedTranscript, verifyRankingValid,
+  type RankedBallot, type RankedTranscript,
+} from '../../../reference/src/ranked.ts';
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
 import { DurableBoard, conflictingHistory, type SignedRoot } from './board.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
@@ -54,6 +58,8 @@ export const Manifest = z.object({
   trustees: z.number().int().min(1).max(9),
   threshold: z.number().int().min(1),
   profile: z.enum(['society', 'governance', 'polling-place']),
+  /** `borda` is a secret strict ranking. Instant-runoff is not a host method. */
+  method: z.enum(['plurality', 'borda']).default('plurality'),
   selectionLimit: z.number().int().min(1).max(6).default(1),
   trusteeUrls: z.array(z.string().url()).optional(),
   coordinatorSecretHex: z.string().regex(/^[0-9a-f]{64}$/).optional(),
@@ -62,8 +68,11 @@ export const Manifest = z.object({
   .refine((m) => m.spec !== undefined || (m.candidates !== undefined && m.candidates.length >= 2), {
     message: 'a single contest needs at least two candidates',
   })
-  .refine((m) => m.spec !== undefined || (m.candidates !== undefined && m.selectionLimit < m.candidates.length), {
+  .refine((m) => m.spec !== undefined || m.method === 'borda' || (m.candidates !== undefined && m.selectionLimit < m.candidates.length), {
     message: 'selection limit must be smaller than the candidate count',
+  })
+  .refine((m) => m.method !== 'borda' || (m.spec === undefined && m.profile !== 'governance'), {
+    message: 'a Borda election is one secret contest',
   })
   .refine((m) => (m.trusteeUrls === undefined) === (m.coordinatorSecretHex === undefined), {
     message: 'external trustees require the coordinator secret, and a spawned ceremony must not be given one',
@@ -90,6 +99,18 @@ export const CastBody = z.object({
 });
 export type CastBodyIn = z.infer<typeof CastBody>;
 
+export const RankedCastBody = z.object({
+  method: z.literal('borda'),
+  credentialPub: z.string(),
+  matrix: z.array(z.array(z.object({ a: z.string(), b: z.string() })).min(2).max(12)).min(2).max(12),
+  bitProofs: z.array(z.array(WireProof).min(2).max(12)).min(2).max(12),
+  rowSums: z.array(WireSum).min(2).max(12),
+  colSums: z.array(WireSum).min(2).max(12),
+  sigR: z.string(),
+  sigS: z.string(),
+});
+export type RankedCastBodyIn = z.infer<typeof RankedCastBody>;
+
 interface StoredBallot {
   credentialPub: string;
   enc: { a: string; b: string }[];
@@ -99,11 +120,23 @@ interface StoredBallot {
   sigS: string;
 }
 
+interface StoredRanked {
+  method: 'borda';
+  credentialPub: string;
+  matrix: { a: string; b: string }[][];
+  bitProofs: z.infer<typeof WireProof>[][];
+  rowSums: z.infer<typeof WireSum>[];
+  colSums: z.infer<typeof WireSum>[];
+  sigR: string;
+  sigS: string;
+}
+
 export interface PublicElection {
   id: string;
   contest: string;
   candidates: string[];
   profile: 'society' | 'governance' | 'polling-place';
+  method: 'plurality' | 'borda';
   selectionLimit: number;
   trustees: number;
   threshold: number;
@@ -201,6 +234,23 @@ function sumFromWire(w: z.infer<typeof WireSum>): SumProof {
   return { Tg: pt(w.Tg), Th: pt(w.Th), c: scalarFromDecimal(w.c), s: scalarFromDecimal(w.s) };
 }
 
+function wirePoint(w: { a: string; b: string }): Ciphertext {
+  return { a: pt(w.a), b: pt(w.b) };
+}
+
+function rankedFromStored(b: StoredRanked): { pub: Point; ballot: RankedBallot; sig: Signature } {
+  return {
+    pub: pt(b.credentialPub),
+    ballot: {
+      matrix: b.matrix.map((row) => row.map(wirePoint)),
+      bitProofs: b.bitProofs.map((row) => row.map(bitFromWire)),
+      rowSums: b.rowSums.map(sumFromWire),
+      colSums: b.colSums.map(sumFromWire),
+    },
+    sig: { R: pt(b.sigR), s: scalarFromDecimal(b.sigS) },
+  };
+}
+
 function selectionFrom(b: StoredBallot): { pub: Point; sel: Selection; sig: Signature } {
   const sel: Selection = {
     enc: b.enc.map((c) => ({ a: pt(c.a), b: pt(c.b) })),
@@ -245,6 +295,7 @@ export class ElectionHost {
       board.setMeta('contest', m.contest);
       board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
       board.setMeta('profile', m.profile);
+      board.setMeta('method', m.spec ? 'plurality' : m.method);
       board.setMeta('selectionLimit', String(m.spec ? 1 : m.selectionLimit));
       if (m.spec) board.setMeta('spec', JSON.stringify(m.spec));
       board.setMeta('trustees', String(m.trustees));
@@ -366,6 +417,7 @@ export class ElectionHost {
       contest: board.getMeta('contest')!,
       candidates: JSON.parse(board.getMeta('candidates')!),
       profile: board.getMeta('profile') as PublicElection['profile'],
+      method: board.getMeta('method') === 'borda' ? 'borda' : 'plurality',
       selectionLimit: Number(board.getMeta('selectionLimit')),
       trustees: Number(board.getMeta('trustees')),
       threshold: Number(board.getMeta('threshold')),
@@ -494,7 +546,10 @@ export class ElectionHost {
     return roll;
   }
 
-  cast(id: string, body: CastBodyIn): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
+  cast(id: string, body: unknown): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
+    if (body !== null && typeof body === 'object' && (body as { method?: unknown }).method === 'borda') {
+      return this.castRanked(id, body);
+    }
     const parsed = CastBody.parse(body);
     const board = this.openBoard(id);
     let leaf: DurableBoard | null = null;
@@ -521,6 +576,7 @@ export class ElectionHost {
         candidates = JSON.parse(board.getMeta('candidates')!) as string[];
         limit = Number(board.getMeta('selectionLimit'));
       }
+      if ((board.getMeta('method') ?? 'plurality') === 'borda') throw new Error('this election takes a strict ranking');
       const { pub, sel, sig } = selectionFrom(parsed);
       if (sel.enc.length !== candidates.length) throw new Error('ballot width does not match the candidate list');
       const ballotId = ballotIdOf(sel.enc);
@@ -548,6 +604,46 @@ export class ElectionHost {
       return { ballotId, acceptance };
     } finally {
       leaf?.close();
+      board.close();
+    }
+  }
+
+  /** Secret strict ranking. The wire body is a permutation matrix, not the order. */
+  private castRanked(id: string, body: unknown): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
+    const parsed = RankedCastBody.parse(body);
+    const board = this.openBoard(id);
+    try {
+      if (board.getMeta('phase') !== 'casting') throw new Error('ballots are accepted only during casting');
+      if (board.getMeta('method') !== 'borda') throw new Error('this election is not a ranked ballot');
+      if (this.specOf(board)) throw new Error('a Borda election is one contest');
+      const contest = board.getMeta('contest')!;
+      const candidates = JSON.parse(board.getMeta('candidates')!) as string[];
+      const ranked = rankedFromStored(parsed);
+      const width = ranked.ballot.matrix.length;
+      if (width !== candidates.length || ranked.ballot.matrix.some((row) => row.length !== width) || ranked.ballot.bitProofs.length !== width || ranked.ballot.rowSums.length !== width || ranked.ballot.colSums.length !== width) {
+        throw new Error('ranking width does not match the candidate list');
+      }
+      const ballotId = ballotIdOf(ranked.ballot.matrix.flat());
+      if (board.isSpoiled(ballotId)) throw new Error('this prepared ballot was challenged and cannot be cast');
+      const roll = new Set(JSON.parse(board.getMeta('roll')!) as string[]);
+      const pubHex = pointToHex(ranked.pub);
+      if (!roll.has(pubHex)) throw new Error('credential is not on the frozen roll');
+      const pk = pt(board.getMeta('publicKey')!);
+      if (!verifyRankingValid(pk, ranked.ballot)) throw new Error('ranking proof rejected');
+      const ctx = electionContext(contest, pk, candidates);
+      if (!verifySig(ranked.pub, rankedSigningBytes(ctx, ranked.ballot), ranked.sig)) throw new Error('ballot signature rejected');
+      const payload = rankedBoardBytes(ctx, ranked.pub, ranked.ballot, ranked.sig);
+      const stored: StoredRanked = { ...parsed, credentialPub: pubHex };
+      let acceptance: { hash: string; sigHex: string; signerPubHex: string };
+      try {
+        acceptance = board.accept(pubHex, pubHex, payload);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'duplicate nullifier') throw new Error('credential already voted');
+        throw err;
+      }
+      board.setMeta(`accepted:${acceptance.hash}`, JSON.stringify(stored));
+      return { ballotId, acceptance };
+    } finally {
       board.close();
     }
   }
@@ -604,6 +700,15 @@ export class ElectionHost {
         const candidates = JSON.parse(board.getMeta('candidates')!) as string[];
         const contest = board.getMeta('contest')!;
         const limit = Number(board.getMeta('selectionLimit'));
+        if ((board.getMeta('method') ?? 'plurality') === 'borda') {
+          const transcript = await this.tallyRanked(id, board, record, live, contest, candidates, trustees, threshold, roll);
+          const verdict = verifyRankedTranscript(transcript);
+          if (!verdict.ok) throw new Error(`tally failed verification: ${verdict.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')}`);
+          const packed = { results: transcript.results, ok: true, transcriptJson: rankedTranscriptToJSON(transcript) };
+          board.setMeta('tally', JSON.stringify(packed));
+          board.setMeta('liveRoot', board.root());
+          return packed;
+        }
         const transcript = await this.tallyOpened(id, board, record, live, contest, candidates, limit, trustees, threshold, roll);
         const verdict = verifyTranscript(transcript);
         if (!verdict.ok) throw new Error(`tally failed verification: ${verdict.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')}`);
@@ -677,6 +782,64 @@ export class ElectionHost {
     for (const b of ballots) checkBoard.append(boardBytes(ctx, b.credentialPub, b.selection, b.sig));
     if (checkBoard.root() !== board.root()) throw new Error('live board root diverges from the sorted transcript');
     return transcript;
+  }
+
+  /** Homomorphic Borda totals. The joint scalar is not assembled. An empty board decrypts the identity. */
+  private async tallyRanked(
+    id: string,
+    board: DurableBoard,
+    record: ReturnType<typeof readPublicTrustees>,
+    live: LiveTrustee[],
+    contest: string,
+    candidates: string[],
+    trustees: number,
+    threshold: number,
+    rollHex: string[],
+  ): Promise<RankedTranscript> {
+    const roll = rollHex.map(pt);
+    const stored = this.storedRanked(board);
+    const publicKey = pt(record.publicKey);
+    const commitments = record.jointCommitments.map(pt);
+    const ctx = electionContext(contest, publicKey, candidates);
+    const opened = stored.map(rankedFromStored);
+    const ballots = opened.map((entry, i) => ({
+      voter: `ballot-${i + 1}`,
+      credentialPub: entry.pub,
+      ballot: entry.ballot,
+      sig: entry.sig,
+    }));
+    const perBallot = ballots.map((entry) => bordaBallotTotals(entry.ballot));
+    const bordaAggregates = candidates.map((_, index) => perBallot.reduce<Ciphertext>(
+      (acc, row) => ({ a: acc.a.add(row[index]!.a), b: acc.b.add(row[index]!.b) }),
+      { a: ZERO, b: ZERO },
+    ));
+    const decShares = await collectDecryptionShares(live, record, loadCoordinator(this.dir(id)), bordaAggregates, threshold);
+    const maxBorda = (candidates.length - 1) * ballots.length;
+    const results = bordaAggregates.map((agg, index) => {
+      const combined = combineShares(decShares.map((ds) => ({ index: ds.trusteeIndex, d: ds.shares[index]! })));
+      return discreteLog(agg.b.subtract(combined), maxBorda);
+    });
+    const transcript: RankedTranscript = {
+      contest, candidates, numVoters: ballots.length, eligibleRoll: roll,
+      publicKey, commitments, trustees, threshold, ballots, boardRoot: board.root(), bordaAggregates, decShares, results,
+    };
+    const checkBoard = new BulletinBoard();
+    for (const entry of ballots) checkBoard.append(rankedBoardBytes(ctx, entry.credentialPub, entry.ballot, entry.sig));
+    if (checkBoard.root() !== board.root()) throw new Error('live board root diverges from the sorted transcript');
+    return transcript;
+  }
+
+  private storedRanked(board: DurableBoard): StoredRanked[] {
+    const n = board.size();
+    const out: StoredRanked[] = [];
+    for (let i = 0; i < n; i++) {
+      const raw = board.getMeta(`ballot:${i}`);
+      if (!raw) throw new Error(`missing ballot record ${i}`);
+      const parsed = JSON.parse(raw) as StoredRanked;
+      if (parsed.method !== 'borda') throw new Error(`ballot record ${i} is not a ranking`);
+      out.push(parsed);
+    }
+    return out;
   }
 
   trusteesPublic(id: string): { index: number; verificationKey: string }[] {
@@ -771,6 +934,10 @@ export class ElectionHost {
     const board = this.openBoard(id);
     const raw = board.getMeta('tally');
     const contest = board.getMeta('contest')!;
+    if (board.getMeta('method') === 'borda') {
+      board.close();
+      throw new Error('a Borda score is not a ballot-polling comparison');
+    }
     if (board.getMeta('spec')) {
       board.close();
       throw new Error('paper comparison for a structured election is not a single tally');
@@ -793,6 +960,10 @@ export class ElectionHost {
     const parsed = JSON.parse(packed.transcriptJson) as { kind?: string };
     if (parsed.kind === 'governance-public') {
       return { ok: true, checks: [{ name: 'Governance profile is a public weight sum, not a secret-ballot transcript', ok: true }], results: packed.results };
+    }
+    if (parsed.kind === 'ranked') {
+      const verdict = verifyRankedTranscript(rankedTranscriptFromJSON(packed.transcriptJson));
+      return { ok: verdict.ok, checks: verdict.checks, results: verdict.results };
     }
     if (parsed.kind === 'structured-v1') {
       const bundle = unpackStructured(packed.transcriptJson);
