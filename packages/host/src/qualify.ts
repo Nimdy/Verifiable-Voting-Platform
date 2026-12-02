@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -503,6 +503,44 @@ const rankedPyBad = spawnSync(py, [script, rankedBad], { encoding: 'utf8' });
 check('Python verifier rejects a rigged Borda total', () => {
   assert.notEqual(rankedPyBad.status, 0);
 });
+
+const backupElection = await host.create({
+  contest: 'Backup',
+  candidates: ['Ada', 'Grace'],
+  trustees: 1,
+  threshold: 1,
+  profile: 'society',
+});
+host.transition(backupElection.id, 'registration');
+const backupVoter = issueCredential();
+const [backupToken] = host.enroll(backupElection.id, ['ada']);
+host.claim(backupElection.id, backupToken!.voterId, backupToken!.pickupToken, pointToHex(backupVoter.pub));
+host.transition(backupElection.id, 'opening');
+host.transition(backupElection.id, 'casting');
+host.cast(backupElection.id, castFor(host.public(backupElection.id), backupVoter, 0));
+host.transition(backupElection.id, 'closed');
+host.transition(backupElection.id, 'tallying');
+await host.stopTrustees(backupElection.id);
+const storedRecord = JSON.parse(readFileSync(path.join(dir, backupElection.id, 'trustees-public.json'), 'utf8')) as { trustees: { dir: string }[] };
+const backupParent = mkdtempSync(path.join(tmpdir(), 'vvp-backup-'));
+cpSync(path.join(dir, backupElection.id), path.join(backupParent, backupElection.id), { recursive: true });
+rmSync(path.join(dir, backupElection.id), { recursive: true, force: true });
+const recovered = new ElectionHost(backupParent);
+try {
+  const recoveredTally = await recovered.tally(backupElection.id);
+  check('a copied election directory tallies after the original is removed', () => {
+    assert.equal(storedRecord.trustees[0]?.dir, path.join('trustees', '1'));
+    assert.equal(existsSync(path.join(dir, backupElection.id)), false);
+    assert.deepEqual(recoveredTally.results, [1, 0]);
+    assert.equal(recoveredTally.ok, true);
+    const share = JSON.parse(readFileSync(path.join(backupParent, backupElection.id, 'trustees', '1', 'share.json'), 'utf8')) as { share: string };
+    assert.equal(recoveredTally.transcriptJson.includes(share.share), false);
+    assert.equal(recoveredTally.transcriptJson.includes(backupVoter.secret.toString(10)), false);
+  });
+} finally {
+  await recovered.closeTrustees();
+  rmSync(backupParent, { recursive: true, force: true });
+}
 
 } finally {
   await stopLive(outside);

@@ -349,7 +349,7 @@ export class ElectionHost {
   /** Start any non-retired trustee whose process is not running. */
   async restoreTrustees(id: string): Promise<{ index: number; finalized: boolean; holdsJointSecret: boolean }[]> {
     const record = readPublicTrustees(this.dir(id));
-    const live = await ensureLive(record, this.sessions.get(id) ?? []);
+    const live = await ensureLive(this.dir(id), record, this.sessions.get(id) ?? []);
     this.sessions.set(id, live);
     return trusteeHealth(live);
   }
@@ -691,7 +691,7 @@ export class ElectionHost {
       if (existing) return JSON.parse(existing) as { results: number[]; ok: boolean; transcriptJson: string; contests?: { id: string; title: string; results: number[] }[] };
       const spec = this.specOf(board);
       const record = readPublicTrustees(this.dir(id));
-      const live = await ensureLive(record, this.sessions.get(id) ?? []);
+      const live = await ensureLive(this.dir(id), record, this.sessions.get(id) ?? []);
       this.sessions.set(id, live);
       const trustees = Number(board.getMeta('trustees'));
       const threshold = Number(board.getMeta('threshold'));

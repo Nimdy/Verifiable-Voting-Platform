@@ -15,7 +15,7 @@ import { coordinatorKey, requestDecryption, runRemoteDkg, type CoordinatorKey } 
 
 export interface TrusteeEndpoint {
   index: number;
-  /** Empty when this host did not create the process. */
+  /** Relative to the election directory when this host created the process. Empty when it did not. An older record may still hold an absolute path. */
   dir: string;
   /** Stable only for a trustee this host did not start. */
   url: string;
@@ -137,7 +137,7 @@ export async function establishTrustees(electionDir: string, n: number, k: numbe
       };
       if (health.holdsJointSecret !== false) throw new Error('trustee claimed the joint secret');
       if (health.trustBoundary !== 'shared-host') throw new Error('loopback trustees cannot claim a separate-machine boundary');
-      trustees.push({ index: row.index, dir: row.dir, url: '', signPub: health.signPub });
+      trustees.push({ index: row.index, dir: path.relative(electionDir, row.dir), url: '', signPub: health.signPub });
     }
     const record: PublicTrustees = {
       qualified: ceremony.qualified,
@@ -220,7 +220,7 @@ export async function adoptRunningTrustees(
   return { record, live };
 }
 
-export async function ensureLive(record: PublicTrustees, current: LiveTrustee[]): Promise<LiveTrustee[]> {
+export async function ensureLive(electionDir: string, record: PublicTrustees, current: LiveTrustee[]): Promise<LiveTrustee[]> {
   const retired = new Set(record.retired);
   const live = current.filter((row) => isUp(row) && !retired.has(row.index));
   for (const endpoint of record.trustees) {
@@ -237,7 +237,8 @@ export async function ensureLive(record: PublicTrustees, current: LiveTrustee[])
       live.push({ index: endpoint.index, url: endpoint.url, dir: '', child: null });
       continue;
     }
-    const spawned = await spawnTrustee(endpoint.dir);
+    const dir = path.isAbsolute(endpoint.dir) ? endpoint.dir : path.resolve(electionDir, endpoint.dir);
+    const spawned = await spawnTrustee(dir);
     spawned.index = endpoint.index;
     live.push(spawned);
   }
