@@ -11,8 +11,8 @@
 //
 // Bases are reduced mod n. A base congruent to 0 is not a compositeness
 // proof (Sinclair-site remark) and the other bases are still tested.
-// This is not Miller–Bach. That test is GRH-conditional and was measured
-// slower than unconditional tests; it is not implemented and is not a speedup.
+// This is not Miller–Bach. The conditional test lives in miller-bach.mjs.
+// A comment in this file is not a timing result.
 
 const TWO_64 = 1n << 64n;
 const TRIAL_LIMIT = 1_000_000n;
@@ -53,7 +53,7 @@ function modPow(base, exp, mod) {
   return result;
 }
 
-function strongProbablePrime(n, bases) {
+export function strongProbablePrime(n, bases) {
   let d = n - 1n;
   let s = 0;
   while ((d & 1n) === 0n) {

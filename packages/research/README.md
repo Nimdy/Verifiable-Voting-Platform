@@ -22,9 +22,9 @@ That runs `node --test test/*.test.mjs`.
 
 ## Honest limitations
 
-- This repository has not proved the Riemann hypothesis. No Lean proof was rechecked here. Lean may be absent, and the donor's export checks ran on a private host.
+- This package has not proved the Riemann hypothesis. Donor Lean exports are not rechecked here. The separate `formal/VvpFoundations` project checks an abstract model and does not refine this package.
 - The Schoenfeld bound is named and **not** re-verified to `10^9`.
-- Miller–Bach is not implemented. It is GRH-conditional and was measured slower than unconditional tests. It is not a speedup.
+- `miller-bach.mjs` runs prime bases through `floor(2 (ln n)^2)` on 200 odd integers from 900001. Both recorded runs agreed with trial division and were slower than the seven-base test. Bach 1990 was not re-read. The sample does not prove GRH and does not change the voting profile.
 - There is no novel cipher. Public zeta zeros and prime distributions are not secret entropy. A future cipher would need a new hypothesis with a security definition. This package does not invent one.
 - `adaptive-pcm` is an audio codec. It is not ported and must not be applied to election transcripts.
 - No age encryption, no GPU/DGX deploy, and no hosted-AI client.

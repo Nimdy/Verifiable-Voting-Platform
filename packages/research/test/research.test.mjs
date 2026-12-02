@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { atlas, atlasById } from '../src/atlas.mjs';
 import { compareHeldOut, freezeSpec, runExperiment } from '../src/experiments.mjs';
+import { runMillerBachExperiment } from '../src/miller-bach.mjs';
 import {
   compareTrial,
   DETERMINISTIC_BASES,
@@ -236,6 +237,19 @@ test('experiment specs freeze, refuse live elections and secret seeds, and stay 
   assert.equal(better.relation, 'candidate-better');
   assert.equal(better.negativeResult, '');
   assert.throws(() => { better.relation = 'tie'; });
+});
+
+test('Miller–Bach sample agrees with trial division and does not retune the profile', () => {
+  const run = runMillerBachExperiment();
+  assert.equal(run.status, 'pass', run.negativeResult);
+  assert.equal(run.result.disagreements, 0);
+  assert.equal(run.result.count, 200);
+  assert.equal(run.result.votingProfileUnchanged, true);
+  assert.equal(run.result.provesGrh, false);
+  assert.equal(run.result.paperReread, false);
+  assert.equal(run.result.performance.relation, 'candidate-worse');
+  assert.ok(run.result.candidateMs > run.result.baselineMs * 2);
+  assert.ok(run.specSha256.length === 64);
 });
 
 test('lifecycle allows only the six forward edges', () => {

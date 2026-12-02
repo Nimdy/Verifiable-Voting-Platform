@@ -66,6 +66,10 @@ Chromium, against the restarted host on port 8787, cast one WASM ballot. During 
 
 The PostgreSQL adapter stores its signature in the same transaction as well. The host election path still uses SQLite. `GET /api/elections/:id/acceptance/:hash` returns only the signature for a hash the caller already has.
 
+## 2026-12-02 — Miller–Bach sample
+
+`packages/research` `npm test` passed, including `runMillerBachExperiment`. The frozen spec hashes before execution. The sample is the 200 odd integers from 900001 through 900399. Prime-base Miller–Rabin through `floor(2 (ln n)^2)` agreed with trial division on every value (`disagreements: 0`). The first run took about 2.35 ms against a 0.14 ms baseline. The full-suite run took about 3.35 ms against a 0.45 ms baseline. Both reported `candidate-worse`. Bach's 1990 paper was not re-read. The result does not prove the extended Riemann hypothesis, does not strengthen the ristretto profile, and does not change the Curve25519 prime or the group order.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

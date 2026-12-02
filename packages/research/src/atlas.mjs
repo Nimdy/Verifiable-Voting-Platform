@@ -18,10 +18,10 @@ export const atlas = Object.freeze([
   Object.freeze({
     id: 'grh-vs-unconditional-primality',
     statement:
-      'Miller–Bach deterministic primality is conditional on the extended Riemann hypothesis (Bach 1990: under ERH a composite m has a Miller or Solovay–Strassen witness at most 2 ln^2 m) and was measured slower than unconditional tests. It is not a speedup. Unconditional deterministic Miller–Rabin for odd n < 2^64 uses Sinclair\'s fixed bases and does not assume GRH.',
-    status: 'cited',
+      'A local sample of prime-base Miller–Rabin through floor(2 (ln n)^2) agreed with trial division on 200 odd integers from 900001. Two runs were slower than the seven-base test (about 2.35 ms versus 0.14 ms, then about 3.35 ms versus 0.45 ms). It is not a speedup. The bound is the commonly cited Bach 1990 statement under the extended Riemann hypothesis. Unconditional deterministic Miller–Rabin for odd n < 2^64 uses Sinclair\'s fixed bases and does not assume GRH.',
+    status: 'computed-here',
     limitation:
-      'Miller–Bach is not implemented. The donor mapping to Bach 1990 stayed provisional because the paper text was not read. The 2^64 witness theorem is cited, not re-derived.',
+      'Bach 1990 was not re-read. Agreement on this sample is not a proof of the bound or of GRH. The ristretto voting parameters were not changed. The 2^64 witness theorem is cited, not re-derived.',
   }),
   Object.freeze({
     id: 'schoenfeld-bound',
