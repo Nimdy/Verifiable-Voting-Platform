@@ -1,0 +1,350 @@
+import { useEffect, useState } from 'react';
+import { fetchJson as api, type Election } from './api';
+import { audit, buildCast, freshCredential, governanceSignature } from './ballot';
+import { zeroMagnitudes } from './zeta';
+import { runElection, verifyTranscript } from '@engine';
+
+const NAV = ['Elections', 'Administration', 'Voting', 'Trustees', 'Verification', 'Bulletin', 'Paper', 'Adversary', 'Research', 'System'] as const;
+type Tab = (typeof NAV)[number];
+
+interface LocalVoter { voterId: string; token: string; secret: string; pub: string }
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('Elections');
+  const [elections, setElections] = useState<Election[]>([]);
+  const [id, setId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [local, setLocal] = useState<LocalVoter | null>(null);
+  const selected = elections.find((e) => e.id === id) ?? null;
+
+  const refresh = async () => {
+    const list = await api<Election[]>('/api/elections');
+    setElections(list);
+  };
+  useEffect(() => { refresh().catch((e) => setError(String(e.message ?? e))); }, []);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); setError(null); setInfo(null);
+    try { await fn(); await refresh(); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="min-h-screen md:grid md:grid-cols-[220px_1fr]">
+      <nav className="border-b border-line bg-surface p-3 md:border-b-0 md:border-r" aria-label="Workspaces">
+        <p className="px-2 text-xs font-medium tracking-wide text-accent">VVP</p>
+        <p className="px-2 pb-3 text-sm text-ink">Verifiable Voting</p>
+        <div className="flex gap-2 overflow-x-auto md:flex-col">
+          {NAV.map((name) => (
+            <button key={name} className={`rounded px-3 py-2 text-left text-sm ${tab === name ? 'bg-accent-strong text-white' : 'text-ink-muted hover:bg-surface-2'}`} onClick={() => setTab(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <main className="mx-auto w-full max-w-3xl p-4">
+        <p className="mb-4 rounded border border-warn/40 bg-surface px-3 py-2 text-sm text-warn">
+          Profile vvp-ristretto-1. Digital ballots are not software-independent and this system is not for binding government elections.
+        </p>
+        {error && <p role="alert" className="mb-3 rounded border border-fail/40 bg-surface px-3 py-2 text-sm text-fail">{error}</p>}
+        {info && <p className="mb-3 rounded border border-pass/40 bg-surface px-3 py-2 text-sm text-pass">{info}</p>}
+        {busy && <p className="mb-3 text-sm text-ink-faint">Working…</p>}
+        {tab === 'Elections' && <Elections onCreate={(body) => run(async () => { const created = await api<Election>('/api/elections', { method: 'POST', body: JSON.stringify(body) }); setId(created.id); setInfo(`Created ${created.id}`); })} />}
+        {tab === 'Administration' && <Admin election={selected} ids={elections.map((e) => e.id)} id={id} setId={setId} run={run} />}
+        {tab === 'Voting' && <Vote election={selected} local={local} setLocal={setLocal} run={run} setInfo={setInfo} />}
+        {tab === 'Trustees' && <Trustees election={selected} run={run} setInfo={setInfo} />}
+        {tab === 'Verification' && <Verify election={selected} />}
+        {tab === 'Bulletin' && <Board election={selected} />}
+        {tab === 'Paper' && <Paper election={selected} run={run} />}
+        {tab === 'Adversary' && <Adversary />}
+        {tab === 'Research' && <Research />}
+        {tab === 'System' && <System />}
+      </main>
+    </div>
+  );
+}
+
+function Elections({ onCreate }: { onCreate: (b: object) => void }) {
+  const [contest, setContest] = useState('Club chair');
+  const [candidates, setCandidates] = useState('Ada, Grace');
+  const [trustees, setTrustees] = useState(3);
+  const [threshold, setThreshold] = useState(2);
+  const [profile, setProfile] = useState('society');
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onCreate({ contest, candidates: candidates.split(',').map((s) => s.trim()).filter(Boolean), trustees, threshold, profile }); }}>
+      <h1 className="text-xl">Elections</h1>
+      <label className="block text-sm">Contest<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={contest} onChange={(e) => setContest(e.target.value)} /></label>
+      <label className="block text-sm">Candidates, comma-separated<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={candidates} onChange={(e) => setCandidates(e.target.value)} /></label>
+      <div className="flex gap-3">
+        <label className="text-sm">Trustees<input className="mt-1 block w-24 rounded border border-line bg-surface-2 px-3 py-2" type="number" min={1} value={trustees} onChange={(e) => setTrustees(Number(e.target.value))} /></label>
+        <label className="text-sm">Threshold<input className="mt-1 block w-24 rounded border border-line bg-surface-2 px-3 py-2" type="number" min={1} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} /></label>
+      </div>
+      <label className="block text-sm">Profile
+        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={profile} onChange={(e) => setProfile(e.target.value)}>
+          <option value="society">society (secret ballot)</option>
+          <option value="governance">governance (public choice)</option>
+          <option value="polling-place">polling-place (paper is the record)</option>
+        </select>
+      </label>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" type="submit">Create election</button>
+    </form>
+  );
+}
+
+function Admin({ election, ids, id, setId, run }: { election: Election | null; ids: string[]; id: string; setId: (s: string) => void; run: (fn: () => Promise<void>) => Promise<void> }) {
+  const [roster, setRoster] = useState('ada\ngrace');
+  const [tokens, setTokens] = useState<{ voterId: string; pickupToken: string }[]>([]);
+  if (!ids.length) return <p className="text-ink-muted">No elections yet. Create one first.</p>;
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Administration</h1>
+      <label className="block text-sm">Election
+        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={id} onChange={(e) => setId(e.target.value)}>
+          <option value="">Select</option>
+          {ids.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </label>
+      {election && <p className="font-mono text-sm text-ink-muted">Phase {election.phase}. Next: {election.nextPhase ?? 'none'}. Ballots recorded: {election.numBallots}.</p>}
+      {election?.nextPhase && <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => { await api(`/api/elections/${election.id}/transition`, { method: 'POST', body: JSON.stringify({ to: election.nextPhase }) }); })}>Advance to {election.nextPhase}</button>}
+      <label className="block text-sm">Voter ids, one per line
+        <textarea className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" rows={4} value={roster} onChange={(e) => setRoster(e.target.value)} />
+      </label>
+      <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
+        if (!election) throw new Error('select an election');
+        const issued = await api<{ voterId: string; pickupToken: string }[]>(`/api/elections/${election.id}/roster`, { method: 'POST', body: JSON.stringify({ voterIds: roster.split(/\s+/).filter(Boolean) }) });
+        setTokens(issued);
+      })}>Issue pickup tokens</button>
+      {tokens.length > 0 && <ul className="space-y-1 font-mono text-xs text-ink-muted">{tokens.map((t) => <li key={t.voterId}>{t.voterId} {t.pickupToken}</li>)}</ul>}
+      <p className="text-xs text-ink-faint">Pickup tokens are shown once. The registrar stores only a hash, and it never receives the voter's secret.</p>
+    </div>
+  );
+}
+
+function credKey(electionId: string, voterId: string): string {
+  return `vvp-cred:${electionId}:${voterId}`;
+}
+
+function readStored(electionId: string): Record<string, LocalVoter> {
+  const out: Record<string, LocalVoter> = {};
+  try {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (!key?.startsWith(`vvp-cred:${electionId}:`)) continue;
+      const parsed = JSON.parse(sessionStorage.getItem(key) ?? '') as LocalVoter;
+      if (parsed?.voterId && parsed.secret && parsed.pub) out[parsed.voterId] = parsed;
+    }
+  } catch { /* private mode */ }
+  return out;
+}
+
+function Vote({ election, local, setLocal, run, setInfo }: { election: Election | null; local: LocalVoter | null; setLocal: (v: LocalVoter | null) => void; run: (fn: () => Promise<void>) => Promise<void>; setInfo: (s: string) => void }) {
+  const [voterId, setVoterId] = useState('ada');
+  const [token, setToken] = useState('');
+  const [held, setHeld] = useState<Record<string, LocalVoter>>({});
+  useEffect(() => {
+    if (!election) return;
+    setHeld(readStored(election.id));
+  }, [election?.id]);
+  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  const active = held[voterId] ?? (local?.voterId === voterId ? local : null);
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Voting</h1>
+      <p className="text-sm text-ink-muted">{election.contest} · {election.phase} · {election.profile}</p>
+      <label className="block text-sm">Voter id<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={voterId} onChange={(e) => setVoterId(e.target.value)} /></label>
+      <label className="block text-sm">Pickup token<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2 font-mono" value={token} onChange={(e) => setToken(e.target.value)} /></label>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
+        const cred = freshCredential();
+        const pub = (await import('@engine')).pointToHex(cred.pub);
+        await api(`/api/elections/${election.id}/claim`, { method: 'POST', body: JSON.stringify({ voterId, pickupToken: token, credentialPub: pub }) });
+        const row = { voterId, token, secret: cred.secret.toString(), pub };
+        try { sessionStorage.setItem(credKey(election.id, voterId), JSON.stringify(row)); } catch { /* private mode */ }
+        setHeld((prev) => ({ ...prev, [voterId]: row }));
+        setLocal(row);
+        setInfo('Credential created in this browser. The secret was not sent to the host.');
+      })}>Create credential and claim</button>
+      {Object.keys(held).length > 0 && <ul className="font-mono text-xs text-ink-faint">{Object.values(held).map((row) => <li key={row.voterId}>{row.voterId} {row.pub.slice(0, 24)}…</li>)}</ul>}
+      <div className="flex flex-wrap gap-2">
+        {election.candidates.map((name, choice) => (
+          <button key={name} className="rounded border border-line bg-surface-2 px-4 py-3 text-sm" onClick={() => run(async () => {
+            if (!active) throw new Error('claim a credential in this browser first');
+            const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
+            if (election.profile === 'governance') {
+              const sig = governanceSignature(election.id, election.contest, choice, cred);
+              await api(`/api/elections/${election.id}/governance-cast`, { method: 'POST', body: JSON.stringify({ voterId: active.voterId, choice, ...sig }) });
+              setInfo(`Public governance vote for ${name} was signed and accepted. This profile reveals the choice.`);
+              return;
+            }
+            const built = buildCast(election, cred, choice);
+            await api(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+            setInfo(`Encrypted ballot accepted. The host did not receive the choice. Ballot id ${built.id.slice(0, 16)}…`);
+          })}>Vote {name}</button>
+        ))}
+      </div>
+      {election.profile !== 'governance' && <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
+        if (!active) throw new Error('claim a credential in this browser first');
+        const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
+        const built = buildCast(election, cred, 0);
+        const honest = audit(election, built.selection, built.randomness, 0);
+        const lied = audit(election, built.selection, built.randomness, 1);
+        await api(`/api/elections/${election.id}/spoil`, { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });
+        setInfo(`Challenge of a ballot encrypted as ${election.candidates[0]}: honest audit ${honest}, lied claim ${lied}. That ballot id is now spoiled and cannot be cast.`);
+      })}>Challenge a ballot for {election.candidates[0]}</button>}
+    </div>
+  );
+}
+
+function Trustees({ election, run, setInfo }: { election: Election | null; run: (fn: () => Promise<void>) => Promise<void>; setInfo: (s: string) => void }) {
+  const [rows, setRows] = useState<{ index: number; verificationKey: string }[]>([]);
+  useEffect(() => {
+    if (!election) return;
+    api<{ index: number; verificationKey: string }[]>(`/api/elections/${election.id}/trustees`).then(setRows).catch(() => setRows([]));
+  }, [election?.id]);
+  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Trustees</h1>
+      <p className="text-sm text-ink-muted">Public verification keys only. Shares stay in the trustee store. Threshold {election.threshold} of {election.trustees}.</p>
+      <ul className="space-y-1 font-mono text-xs text-ink-muted">{rows.map((r) => <li key={r.index}>#{r.index} {r.verificationKey.slice(0, 32)}…</li>)}</ul>
+      {rows.length === 0 && <p className="text-sm text-ink-faint">No trustee keys loaded.</p>}
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={election.phase !== 'tallying' && election.phase !== 'published'} onClick={() => run(async () => {
+        const path = election.profile === 'governance' ? 'governance-tally' : 'tally';
+        const tally = await api<{ results: number[] }>(`/api/elections/${election.id}/${path}`, { method: 'POST', body: '{}' });
+        setInfo(`Tally ${tally.results.join(', ')}`);
+      })}>Run tally</button>
+    </div>
+  );
+}
+
+function Verify({ election }: { election: Election | null }) {
+  const [report, setReport] = useState<{ ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Verification</h1>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={async () => {
+        setError(null);
+        try { setReport(await api(`/api/elections/${election.id}/verify`)); }
+        catch (err) { setReport(null); setError(err instanceof Error ? err.message : String(err)); }
+      }}>Verify published tally</button>
+      <a className="ml-3 text-sm text-accent" href={`/api/elections/${election.id}/transcript?download=1`}>Download transcript</a>
+      {error && <p role="alert" className="text-sm text-fail">{error}</p>}
+      {report && <ul className="space-y-1 text-sm">{report.checks.map((c) => <li key={c.name} className={c.ok ? 'text-pass' : 'text-fail'}>{c.ok ? 'Pass' : 'Fail'} — {c.name}{c.detail ? ` (${c.detail})` : ''}</li>)}</ul>}
+      {report?.results && <p className="font-mono text-sm">Results {report.results.join(', ')}</p>}
+    </div>
+  );
+}
+
+function Board({ election }: { election: Election | null }) {
+  const [view, setView] = useState<{ size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[] } | null>(null);
+  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Bulletin board</h1>
+      <button className="rounded border border-line px-4 py-2 text-sm" onClick={async () => setView(await api(`/api/elections/${election.id}/board`))}>Load board</button>
+      {!view && <p className="text-sm text-ink-faint">Nothing loaded.</p>}
+      {view && <>
+        <p className="break-all font-mono text-xs text-ink-muted">root {view.root || 'empty'} · frozen {String(view.frozen)} · entries {view.size}</p>
+        <ul className="space-y-1 font-mono text-xs text-ink-faint">{view.entries.map((e) => <li key={e.seq}>{e.seq} {e.payloadHex.slice(0, 48)}…</li>)}</ul>
+        {view.entries.length === 0 && <p className="text-sm text-ink-faint">No public entries yet. Secret ballots are sorted onto the board when the election closes.</p>}
+      </>}
+    </div>
+  );
+}
+
+function Paper({ election, run }: { election: Election | null; run: (fn: () => Promise<void>) => Promise<void> }) {
+  const [counts, setCounts] = useState('2, 1');
+  const [out, setOut] = useState<string>('');
+  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Paper record</h1>
+      <p className="text-sm text-ink-muted">The illustrative BRAVO check compares hand counts to the digital tally. It does not make a digital election software-independent, and it is not VotingWorks Arlo.</p>
+      <label className="block text-sm">Paper counts, one integer per candidate
+        <input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={counts} onChange={(e) => setCounts(e.target.value)} />
+      </label>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
+        const paperCounts = counts.split(',').map((s) => Number(s.trim()));
+        const audit = await api<{ confirmed: boolean; note: string; arloCsv: string }>(`/api/elections/${election.id}/paper`, { method: 'POST', body: JSON.stringify({ paperCounts }) });
+        setOut(`${audit.confirmed ? 'BRAVO confirmed the reported winner on this illustrative sample' : 'BRAVO did not confirm — escalate to a full hand count'}\n${audit.note}\n\n${audit.arloCsv}`);
+      })}>Compare paper</button>
+      {out && <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-xs text-ink-muted">{out}</pre>}
+    </div>
+  );
+}
+
+function Adversary() {
+  const [out, setOut] = useState<string>('');
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Adversary lab</h1>
+      <p className="text-sm text-ink-muted">Synthetic election inside this browser. It does not touch a live election.</p>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={async () => {
+        const { issueCredential: issue, setupKeys, singleTrusteeAttempt } = await import('@engine');
+        const keys = setupKeys(3, 2);
+        const voters = [0, 1, 0].map((choice) => ({ choice, credential: issue() }));
+        const roll = voters.map((v) => v.credential.pub);
+        const honest = runElection('synthetic', ['A', 'B'], voters, keys, roll);
+        const ok = verifyTranscript(honest);
+        const rigged = { ...honest, results: [0, 99] };
+        const bad = verifyTranscript(rigged);
+        const dup = { ...honest, ballots: [...honest.ballots, honest.ballots[0]!], numVoters: honest.numVoters + 1 };
+        const doubled = verifyTranscript(dup);
+        const broken = {
+          ...honest,
+          ballots: honest.ballots.map((ballot, index) => index > 0 ? ballot : {
+            ...ballot,
+            selection: {
+              ...ballot.selection,
+              bitProofs: ballot.selection.bitProofs.map((proof, proofIndex) => proofIndex > 0 ? proof : { ...proof, s0: 1n }),
+            },
+          }),
+        };
+        const malformed = verifyTranscript(broken);
+        const alone = singleTrusteeAttempt(honest.ballots[0]!.selection.enc[0]!, keys.trustees[0]!, honest.numVoters);
+        setOut([
+          `Property: counted-as-recorded. Honest transcript ${ok.ok ? 'verified' : 'failed'}. Demonstrated, not formally proved.`,
+          `Property: tally binding. Inflated total detected: ${bad.ok ? 'NOT detected' : 'detected'}. Demonstrated.`,
+          `Property: one vote per credential. Duplicated ballot detected: ${doubled.ok ? 'NOT detected' : 'detected'}. Demonstrated.`,
+          `Property: proof soundness. A bit-proof response replaced with 1 detected: ${malformed.ok ? 'NOT detected' : 'detected'}. Demonstrated.`,
+          `Property: threshold. One trustee decrypting alone returned ${alone === null ? 'no plaintext' : String(alone)}. ${alone === null ? 'Demonstrated.' : 'This sample leaked a plaintext and the check failed.'}`,
+          'Lifecycle skips and draft casts are rejected by the host. That check is in the HTTP rehearsal, not in this synthetic transcript.',
+          'Assumption: the voter device showed the choice that was encrypted. A lying device is caught by cast-or-challenge, not by this transcript check.',
+          'Unresolved: coercion. This lab does not claim coercion resistance. Conflicting ledger histories are detected by the host qualification, not by this button.',
+        ].join('\n\n'));
+      }}>Run synthetic attacks</button>
+      {out ? <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{out}</pre> : <p className="text-sm text-ink-faint">No experiment yet.</p>}
+    </div>
+  );
+}
+
+function Research() {
+  const [rows, setRows] = useState<{ t: number; magnitude: number }[] | null>(null);
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">Mathematics lab</h1>
+      <p className="text-sm text-ink-muted">Cited imaginary parts of the first five zeta zeros, checked here with the Dirichlet eta series (400 terms). A small magnitude is a numerical check, not a proof of the Riemann hypothesis. These values are not secret entropy and they do not change the voting cryptography.</p>
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => setRows(zeroMagnitudes(400))}>Recompute magnitudes</button>
+      {!rows && <p className="text-sm text-ink-faint">Nothing computed in this session.</p>}
+      {rows && <ul className="font-mono text-sm text-ink-muted">{rows.map((r) => <li key={r.t}>t={r.t.toFixed(6)} |zeta|={r.magnitude.toExponential(3)}</li>)}</ul>}
+      <p className="text-sm text-ink-faint">No novel cipher is proposed. The donor research recorded that conclusion on 2026-12-01, and this page does not reopen it.</p>
+    </div>
+  );
+}
+
+function System() {
+  const [health, setHealth] = useState<string>('Not loaded.');
+  useEffect(() => {
+    Promise.all([api('/api/health'), api('/api/status')]).then((pair) => setHealth(JSON.stringify(pair, null, 2))).catch((e) => setHealth(String(e.message ?? e)));
+  }, []);
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl">System</h1>
+      <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-xs text-ink-muted">{health}</pre>
+    </div>
+  );
+}
