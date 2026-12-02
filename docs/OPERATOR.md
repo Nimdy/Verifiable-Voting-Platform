@@ -76,6 +76,8 @@ Governance elections are a different profile. The choice is public and the voter
 
 Stop the host and start it again with the same `VVP_DATA`. The qualification reopens the SQLite board and checks that the Merkle root is unchanged. Publishing freezes the board. The only legal phase walk is draft, registration, opening, casting, closed, tallying, published.
 
+`GET /api/research/atlas`, `GET /api/research/zeros`, and `POST /api/research/experiments` run the research modules. They do not open an election directory. A request that sets `accessesLiveElection` is refused. The Mathematics lab page displays those responses. A zeta magnitude from that page is the handler's series evaluation. It is not a proof of the Riemann hypothesis. The Miller–Bach sample does not prove GRH. The checkpoint sample is not part of voting and does not make ballots quantum-resistant.
+
 ## What this document does not authorize
 
 No ElectionGuard compatibility. No claim that the platform is quantum-resistant. No claim that a property check is a Lean proof. No real funds, no mainnet, and no production signing key.

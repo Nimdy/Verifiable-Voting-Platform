@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { ElectionHost, type CastBodyIn } from './service.ts';
 import type { Phase } from './lifecycle.ts';
+import { handleResearch } from './research-http.ts';
 
 const VERSION = '0.1.0';
 
@@ -40,6 +41,11 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
           trustBoundaryNote: 'New elections keep the board signing secret in a separate signer process. This process holds a coordinator key that can request decryption. It does not hold trustee shares. The signer does not hold the coordinator key or a trustee share. While the signer is dead and the key file is absent, this process cannot sign. A board file from an older host can still contain its signing secret, and this process signs that older file itself. The registrar key and roster for a new election are in a registrar process. Ballot acceptance for a new election runs in a casting process. That process holds the signer bearer and is the only process here that asks the board signer to sign. This process holds the registrar bearer and the casting bearer. It does not load the signing secret or the registrar key. A host that holds both bearers can still request enrollment and submit a ballot. These processes share the kernel, so a host administrator can still read their files. Separate files on one machine are not independent trust boundaries.',
           disclaimer: 'Digital-only voting does not achieve software independence and is not for binding government elections.',
         });
+      }
+      if (url.pathname.startsWith('/api/research/')) {
+        const bodyText = req.method === 'POST' ? await readBody(req) : null;
+        const research = handleResearch(req.method ?? 'GET', url, bodyText);
+        return send(res, research.status, research.body);
       }
       if (req.method === 'GET' && url.pathname === '/api/elections') return send(res, 200, host.list());
       if (req.method === 'POST' && url.pathname === '/api/elections') {

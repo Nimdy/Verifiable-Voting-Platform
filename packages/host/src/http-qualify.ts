@@ -66,6 +66,69 @@ try {
     assert.equal(status.json.electionGuardProfile, 'not-implemented');
   });
 
+  const before = await call('GET', '/api/elections');
+  const atlas = await call('GET', '/api/research/atlas');
+  check('research atlas is isolated and not a formal proof', () => {
+    assert.equal(atlas.status, 200);
+    assert.equal(atlas.json.isolatedFromElections, true);
+    assert.equal(atlas.json.formallyVerified, false);
+    const entries = atlas.json.entries as { id: string; disposition: string; formallyVerified: boolean }[];
+    assert.equal(entries.find((entry) => entry.id === 'no-novel-cipher')?.disposition, 'rejected');
+    assert.equal(entries.find((entry) => entry.id === 'rh-not-proved-here')?.disposition, 'cited');
+    assert.equal(entries.every((entry) => entry.formallyVerified === false), true);
+  });
+  const idleZeros = await call('GET', '/api/research/zeros');
+  check('cited zeta ordinates are not labeled as a fresh computation', () => {
+    assert.equal(idleZeros.status, 200);
+    assert.equal(idleZeros.json.computed, false);
+    assert.equal(idleZeros.json.provesRh, false);
+  });
+  const zeros = await call('GET', '/api/research/zeros?recompute=1&terms=40');
+  check('a requested zeta sample is computed in the research handler', () => {
+    assert.equal(zeros.status, 200);
+    assert.equal(zeros.json.computed, true);
+    assert.equal(zeros.json.terms, 40);
+    assert.equal(zeros.json.provesRh, false);
+    const rows = zeros.json.rows as { magnitude: number }[];
+    assert.equal(rows.length, 10);
+    assert.equal(rows.every((row) => Number.isFinite(row.magnitude)), true);
+  });
+  const refusedLab = await call('POST', '/api/research/experiments', { experiment: 'miller-bach', accessesLiveElection: true });
+  check('research refuses a live election', () => {
+    assert.equal(refusedLab.status, 400);
+    assert.match(String(refusedLab.json.error), /live election/);
+  });
+  const miller = await call('POST', '/api/research/experiments', { experiment: 'miller-bach' });
+  check('the Miller–Bach sample runs without opening an election', () => {
+    assert.equal(miller.status, 200);
+    assert.equal(miller.json.formallyVerified, false);
+    const record = miller.json.record as { status: string; result: { provesGrh: boolean; disagreements: number; votingProfileUnchanged: boolean } };
+    assert.equal(record.status, 'pass');
+    assert.equal(record.result.disagreements, 0);
+    assert.equal(record.result.provesGrh, false);
+    assert.equal(record.result.votingProfileUnchanged, true);
+  });
+  const squeezed = await call('POST', '/api/research/experiments', { experiment: 'compression' });
+  check('the compression sample restores a synthetic transcript', () => {
+    assert.equal(squeezed.status, 200);
+    const result = (squeezed.json.record as { status: string; result: { pass: boolean; assuranceUnchanged: boolean; notAdaptivePcm: boolean } }).result;
+    assert.equal(result.pass, true);
+    assert.equal(result.assuranceUnchanged, true);
+    assert.equal(result.notAdaptivePcm, true);
+  });
+  const checkpoint = await call('POST', '/api/research/experiments', { experiment: 'checkpoint' });
+  check('the hybrid checkpoint sample stays out of voting', () => {
+    assert.equal(checkpoint.status, 200);
+    const result = (checkpoint.json.record as { status: string; result: { pass: boolean; quantumResistantBallots: boolean; activatedInVoting: boolean } }).result;
+    assert.equal(result.pass, true);
+    assert.equal(result.quantumResistantBallots, false);
+    assert.equal(result.activatedInVoting, false);
+  });
+  const after = await call('GET', '/api/elections');
+  check('research calls do not create an election', () => {
+    assert.equal(JSON.stringify(after.json), JSON.stringify(before.json));
+  });
+
   const created = await call('POST', '/api/elections', {
     contest: 'HTTP chair', candidates: ['Ada', 'Grace'], trustees: 3, threshold: 2, profile: 'society',
   });

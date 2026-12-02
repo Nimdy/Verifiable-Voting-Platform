@@ -133,9 +133,15 @@ The host still holds the registrar bearer and the casting bearer. A host operato
 
 `packages/host` `npm test` passed. Closing an election with a public root now appends one entry to `anchor/log.json` through the existing reference `AnchorLog`. The entry is the contest name, the 64-hex board root, a signer-asserted time, and a Schnorr signature from `anchor/validator.key`. A hierarchical close anchors the bundle root. The qualification checked that the log verifies with the validator on the allowlist, that a pinned length of 2 fails on the one-entry log, and that a mutated root fails. The log file did not contain the validator secret, the board signing secret, a credential secret, or the first 80 hex characters of a ballot payload. The host writes and holds the validator key. This witness is not an independent party. The length check used a pin the test itself supplied. One local file still does not reveal a second history that was never shown to it. No EVM, Cosmos, or Bitcoin adapter was added. The anchor is not load-bearing.
 
+## 2026-12-02 — research routes
+
+`packages/host` `npm test` passed (`qualify.ts`, then `http-qualify.ts` after a name clash fix). `apps/platform` `npm run typecheck` and `npm test` passed. The host now serves `GET /api/research/atlas`, `GET /api/research/zeros`, and `POST /api/research/experiments`. Those handlers do not take an election id and the rehearsal saw the election list unchanged. The atlas reports `formallyVerified: false`. The no-novel-cipher row is `rejected`. A zeros request without `recompute=1` returns the cited ordinates and `computed: false`. `recompute=1&terms=40` returned ten finite magnitudes and `provesRh: false`. The Miller–Bach experiment passed with zero disagreements, `provesGrh: false`, and `votingProfileUnchanged: true`. A body with `accessesLiveElection: true` was refused. The compression sample restored one synthetic transcript and reported `assuranceUnchanged` and `notAdaptivePcm`. The hybrid checkpoint sample passed with `quantumResistantBallots: false` and `activatedInVoting: false`.
+
+Chromium at 1280×900 opened the Research workspace through the dev server on port 5174. The atlas showed the rejected row. Recompute displayed `t=14.134725 |zeta|=2.357e-2 · computed by the host, 80 terms`. The Miller–Bach button displayed `miller-bach: pass` and `Formally verified: false`. At 390×844 the compression button was visible. The page reported no console errors.
+
 ## Servers left running
 
-- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. That process was started before the casting split and was not restarted.
+- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree so the research routes and the casting process are served.
 - Platform: `http://127.0.0.1:5174`.
 
 The demo data directory is outside the repo. Do not publish `board.sqlite`.
