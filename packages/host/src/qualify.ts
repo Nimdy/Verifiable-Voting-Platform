@@ -71,10 +71,10 @@ check('registrar database does not contain credential secrets', () => {
 host.transition(election.id, 'opening');
 host.transition(election.id, 'casting');
 
-function castFor(el: { id: string; contest: string; candidates: string[]; publicKey: string }, cred: ReturnType<typeof issueCredential>, choice: number): CastBodyIn {
+function castFor(el: { id: string; contest: string; candidates: string[]; publicKey: string }, cred: ReturnType<typeof issueCredential>, choice: number, contestId?: string): CastBodyIn {
   const pk = pointFromHex(el.publicKey);
   const { selection } = encryptSelection(pk, choice, el.candidates.length);
-  const ctx = electionContext(el.contest, pk, el.candidates);
+  const ctx = electionContext(contestId ?? el.contest, pk, el.candidates);
   const sig = sign(cred.secret, signingBytes(ctx, selection));
   return {
     credentialPub: pointToHex(cred.pub),
@@ -86,6 +86,7 @@ function castFor(el: { id: string; contest: string; candidates: string[]; public
     sumProof: { Tg: pointToHex(selection.sumProof.Tg), Th: pointToHex(selection.sumProof.Th), c: selection.sumProof.c.toString(10), s: selection.sumProof.s.toString(10) },
     sigR: pointToHex(sig.R),
     sigS: sig.s.toString(10),
+    ...(contestId ? { contestId } : {}),
   };
 }
 
@@ -102,6 +103,12 @@ check('malformed proof is rejected', () => {
   const body = castFor(pub, creds[2]!, 0);
   body.sumProof.s = '1';
   assert.throws(() => host.cast(election.id, body), /rejected/);
+});
+
+check('a single contest rejects a contest id', () => {
+  const body = castFor(pub, creds[2]!, 0);
+  body.contestId = 'chair';
+  assert.throws(() => host.cast(election.id, body), /one contest/);
 });
 
 const accepted = [
@@ -295,6 +302,84 @@ check('a tally can use trustees the host did not spawn', () => {
   for (const share of shares) {
     assert.equal(outsideTally.transcriptJson.includes(share), false);
     assert.equal(boardText.includes(share), false);
+  }
+});
+
+await assert.rejects(() => host.create({
+  contest: 'Bad',
+  trustees: 1,
+  threshold: 1,
+  profile: 'society',
+  spec: { title: 'Bad', contests: [{ id: 'loop', title: 'Loop', tags: [], parent: 'loop' }] },
+}), /cycle|no votable/);
+
+const club = await host.create({
+  contest: 'Club',
+  trustees: 2,
+  threshold: 2,
+  profile: 'society',
+  spec: {
+    title: 'Club',
+    contests: [
+      { id: 'officers', title: 'Officers', tags: ['club'] },
+      { id: 'chair', title: 'Chair', tags: ['officers'], parent: 'officers', candidates: ['Ada', 'Grace'] },
+      { id: 'budget', title: 'Budget', tags: ['officers'], parent: 'officers', candidates: ['Spend', 'Save'] },
+      { id: 'minutes', title: 'Minutes', tags: ['officers'], parent: 'officers', candidates: ['Approve', 'Amend'] },
+    ],
+  },
+});
+host.transition(club.id, 'registration');
+const clubVoter = issueCredential();
+const [clubToken] = host.enroll(club.id, ['ada']);
+host.claim(club.id, clubToken!.voterId, clubToken!.pickupToken, pointToHex(clubVoter.pub));
+host.transition(club.id, 'opening');
+host.transition(club.id, 'casting');
+const clubView = host.public(club.id);
+const chairBody = castFor({ id: club.id, contest: 'chair', candidates: ['Ada', 'Grace'], publicKey: clubView.publicKey }, clubVoter, 0, 'chair');
+const budgetBody = castFor({ id: club.id, contest: 'budget', candidates: ['Spend', 'Save'], publicKey: clubView.publicKey }, clubVoter, 1, 'budget');
+check('a hierarchical election keeps each contest unpublished until close', () => {
+  assert.equal(clubView.boardRoot, null);
+  assert.deepEqual(clubView.leaves?.map((leaf) => leaf.id), ['chair', 'budget', 'minutes']);
+  assert.equal(clubView.leaves?.every((leaf) => leaf.boardRoot === null), true);
+});
+host.cast(club.id, chairBody);
+host.cast(club.id, budgetBody);
+check('one credential votes once per contest and cannot replay a ballot into another', () => {
+  assert.throws(() => host.cast(club.id, chairBody), /already voted/);
+  assert.throws(() => host.cast(club.id, { ...chairBody, contestId: 'budget' }), /rejected/);
+  assert.throws(() => host.cast(club.id, { ...chairBody, contestId: 'officers' }), /unknown contest/);
+  assert.throws(() => host.cast(club.id, { ...chairBody, contestId: undefined }), /name the contest/);
+});
+const clubCasting = host.public(club.id);
+check('an untouched contest stays empty while the voted contests are accepted', () => {
+  assert.equal(clubCasting.boardRoot, null);
+  assert.equal(clubCasting.leaves?.find((leaf) => leaf.id === 'chair')?.numBallots, 1);
+  assert.equal(clubCasting.leaves?.find((leaf) => leaf.id === 'budget')?.numBallots, 1);
+  assert.equal(clubCasting.leaves?.find((leaf) => leaf.id === 'minutes')?.numBallots, 0);
+});
+host.transition(club.id, 'closed');
+const clubClosed = host.public(club.id);
+check('close commits every leaf root, including a contest with no ballots', () => {
+  assert.equal(clubClosed.boardRoot?.length, 64);
+  assert.equal(clubClosed.leaves?.every((leaf) => leaf.boardRoot?.length === 64), true);
+  const minutes = host.boardView(club.id, 'minutes');
+  assert.equal(minutes.size, 0);
+  assert.equal(minutes.root, clubClosed.leaves?.find((leaf) => leaf.id === 'minutes')?.boardRoot);
+});
+host.transition(club.id, 'tallying');
+const clubTally = await host.tally(club.id);
+check('each leaf tallies on its own board and the empty contest stays zero', () => {
+  assert.equal(clubTally.ok, true);
+  assert.deepEqual(clubTally.contests?.map((leaf) => leaf.results), [[1, 0], [0, 1], [0, 0]]);
+  assert.equal(host.verify(club.id).ok, true);
+  const shares = readdirSync(path.join(dir, club.id, 'trustees')).map((name) => {
+    const parsed = JSON.parse(readFileSync(path.join(dir, club.id, 'trustees', name, 'share.json'), 'utf8')) as { share: string };
+    return parsed.share;
+  });
+  const leafText = ['chair', 'budget', 'minutes'].map((leaf) => readFileSync(path.join(dir, club.id, 'leaves', `${leaf}.sqlite`)).toString('latin1')).join('\n');
+  for (const share of shares) {
+    assert.equal(clubTally.transcriptJson.includes(share), false);
+    assert.equal(leafText.includes(share), false);
   }
 });
 

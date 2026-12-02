@@ -24,6 +24,8 @@ export interface ElectionCrypto {
   contest: string;
   candidates: string[];
   publicKey: string;
+  /** Leaf id on a hierarchical ballot. Omitted for a single contest. */
+  contestId?: string;
 }
 
 /** Fields the browser needs in order to encrypt. Missing public key or candidates returns null. */
@@ -78,6 +80,7 @@ export interface CastBundle {
     sumProof: { Tg: string; Th: string; c: string; s: string };
     sigR: string;
     sigS: string;
+    contestId?: string;
   };
 }
 
@@ -147,6 +150,7 @@ export async function buildCastWasm(
       },
       sigR: pointToHex(sig.R),
       sigS: sig.s.toString(10),
+      ...(election.contestId ? { contestId: election.contestId } : {}),
     },
   };
 }
@@ -188,6 +192,7 @@ export function buildCast(
       },
       sigR: pointToHex(sig.R),
       sigS: sig.s.toString(10),
+      ...(election.contestId ? { contestId: election.contestId } : {}),
     },
   };
 }
@@ -239,5 +244,6 @@ export function castWire(election: ElectionCrypto, credential: Credential, prepa
     },
     sigR: pointToHex(sig.R),
     sigS: sig.s.toString(10),
+    ...(election.contestId ? { contestId: election.contestId } : {}),
   };
 }

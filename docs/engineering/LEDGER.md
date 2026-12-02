@@ -85,6 +85,14 @@ Chromium at 1280×900 opened Research, recomputed the five zeta magnitudes, and 
 
 The same qualification also started three trustees outside the host, passed only their URLs and the coordinator secret into `create`, and tallied one ballot as `[1, 0]`. The election directory contained no trustee directory. The URLs were loopback, so the record stayed `shared-host`. A non-loopback deployment was not run.
 
+## 2026-12-02 — hierarchical ballots on the host
+
+`packages/host` `npm test` passed. A manifest may carry the existing reference `ElectionSpec`. When it does, each leaf contest gets its own SQLite board under `leaves/<id>.sqlite`, opened with the parent board's signing key. The signature context is the leaf id, so a ballot accepted for one contest is rejected in another. The same credential can vote once in each leaf. Close publishes every leaf, including a leaf with no ballots, and the election root is a SHA-256 commitment to those leaf roots in leaf order. The qualification used one voter, chair index 0, budget index 1, and an empty minutes contest. The tally was `[1, 0]`, `[0, 1]`, and `[0, 0]`. `verifyStructured` passed. A single-contest election still rejects a `contestId`. Trustee shares stayed out of the leaf files. The joint scalar was not assembled.
+
+Chromium at 1280×900 created a two-contest club ballot through the page, claimed one credential, cast Chair for Ada and Budget for Spend, and was refused on a second Chair ballot (`credential already voted`, HTTP 400). After close, the Chair board showed one entry. The tally line was `Chair 1, 0 · Budget 1, 0`. Verification reported no failed checks. At 390×844 the Chair heading and the Vote Save button were visible. The only console message was that expected 400.
+
+`npm run test:pg` was run again against disposable `postgres:16` on `127.0.0.1:5433` and printed `postgres board qualification passed`. The host election path still uses SQLite. `Dockerfile` and `docker-compose.yml` were not run.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

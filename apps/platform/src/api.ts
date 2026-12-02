@@ -63,10 +63,21 @@ export async function requestJson(path: string, init?: RequestInit): Promise<unk
 
 export interface CreateElectionBody {
   contest: string;
-  candidates: string[];
+  candidates?: string[];
   trustees: number | null;
   threshold: number | null;
   profile: 'society' | 'governance' | 'polling-place';
+  spec?: {
+    title: string;
+    contests: {
+      id: string;
+      title: string;
+      tags?: string[];
+      parent?: string;
+      candidates?: string[];
+      selectionLimit?: number;
+    }[];
+  };
 }
 
 export interface ClaimBody {
@@ -144,6 +155,16 @@ export interface Election {
   publicKey: string;
   softwareIndependent: false;
   disclaimer: string;
+  leaves?: ElectionLeaf[];
+}
+
+export interface ElectionLeaf {
+  id: string;
+  title: string;
+  candidates: string[];
+  selectionLimit: number;
+  numBallots: number;
+  boardRoot: string | null;
 }
 
 /** Typed JSON fetch used by the voting workspace. The secret never travels through this helper. */

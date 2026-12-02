@@ -475,7 +475,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+      "evidence": "2026-12-02: host npm test created a Club spec with group officers and leaves chair, budget, and minutes. One credential voted chair index 0 and budget index 1, was rejected on a second chair ballot and on a chair ballot replayed into budget, and left minutes empty. Close published a root for every leaf, including the empty contest. Tally through the trustee processes returned [1, 0], [0, 1], and [0, 0], and verifyStructured passed. The joint scalar was not assembled. This is the existing per-leaf ristretto election, not a new cipher and not ranked choice."
     },
     {
       "number": 65,

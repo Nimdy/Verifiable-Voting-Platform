@@ -27,23 +27,44 @@ import { verifySig, sign, type Signature, type Credential } from '../../../refer
 import { boardBytes, electionContext, signingBytes } from '../../../reference/src/codec.ts';
 import { BulletinBoard } from '../../../reference/src/bulletin.ts';
 import { verifyTranscript, type Transcript } from '../../../reference/src/verify.ts';
+import { leafContests, validateSpec, verifyStructured, type ElectionResult, type ElectionSpec } from '../../../reference/src/structured.ts';
 import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
 import { transcriptFromJSON, transcriptToJSON } from '../../../reference/src/transcript-json.ts';
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
 import { DurableBoard, conflictingHistory, type SignedRoot } from './board.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
 
+const ContestNode = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/),
+  title: z.string().min(1).max(200),
+  tags: z.array(z.string().min(1).max(40)).max(12).default([]),
+  parent: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).optional(),
+  candidates: z.array(z.string().min(1).max(80)).min(2).max(12).optional(),
+  selectionLimit: z.number().int().min(1).max(6).optional(),
+});
+
+const Spec = z.object({
+  title: z.string().min(1).max(200),
+  contests: z.array(ContestNode).min(1).max(24),
+});
+
 export const Manifest = z.object({
   contest: z.string().min(1).max(200),
-  candidates: z.array(z.string().min(1).max(80)).min(2).max(12),
+  candidates: z.array(z.string().min(1).max(80)).min(2).max(12).optional(),
   trustees: z.number().int().min(1).max(9),
   threshold: z.number().int().min(1),
   profile: z.enum(['society', 'governance', 'polling-place']),
   selectionLimit: z.number().int().min(1).max(6).default(1),
   trusteeUrls: z.array(z.string().url()).optional(),
   coordinatorSecretHex: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  spec: Spec.optional(),
 }).refine((m) => m.threshold <= m.trustees, { message: 'threshold cannot exceed trustees' })
-  .refine((m) => m.selectionLimit < m.candidates.length, { message: 'selection limit must be smaller than the candidate count' })
+  .refine((m) => m.spec !== undefined || (m.candidates !== undefined && m.candidates.length >= 2), {
+    message: 'a single contest needs at least two candidates',
+  })
+  .refine((m) => m.spec !== undefined || (m.candidates !== undefined && m.selectionLimit < m.candidates.length), {
+    message: 'selection limit must be smaller than the candidate count',
+  })
   .refine((m) => (m.trusteeUrls === undefined) === (m.coordinatorSecretHex === undefined), {
     message: 'external trustees require the coordinator secret, and a spawned ceremony must not be given one',
   })
@@ -65,6 +86,7 @@ export const CastBody = z.object({
   sumProof: WireSum,
   sigR: z.string(),
   sigS: z.string(),
+  contestId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).optional(),
 });
 export type CastBodyIn = z.infer<typeof CastBody>;
 
@@ -93,12 +115,74 @@ export interface PublicElection {
   publicKey: string;
   softwareIndependent: false;
   disclaimer: string;
+  /** Present only when the election is a tree of leaf contests. Each leaf has its own board. */
+  leaves?: PublicLeaf[];
+}
+
+export interface PublicLeaf {
+  id: string;
+  title: string;
+  candidates: string[];
+  selectionLimit: number;
+  numBallots: number;
+  boardRoot: string | null;
 }
 
 const DISCLAIMER = 'Digital-only voting does not achieve software independence. This host is not for binding government elections. A polling-place profile still needs voter-verified paper and an external risk-limiting audit.';
 
 function sha256hex(s: string): string {
   return createHash('sha256').update(s).digest('hex');
+}
+
+/** Bind published leaf roots in leaf order. Each leaf root is its own Merkle tree. */
+function bundleRoot(roots: string[]): string {
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify(roots))));
+}
+
+function assertStructured(spec: ElectionSpec, profile: string): void {
+  if (profile === 'governance') throw new Error('a structured election is not a public governance ballot');
+  validateSpec(spec);
+  for (const leaf of leafContests(spec)) {
+    const limit = leaf.selectionLimit ?? 1;
+    if (!leaf.candidates || limit >= leaf.candidates.length) {
+      throw new Error(`selection limit must be smaller than the candidate count on ${leaf.id}`);
+    }
+  }
+}
+
+interface PackedStructured {
+  kind: 'structured-v1';
+  spec: ElectionSpec;
+  results: { id: string; title: string; tags: string[]; candidates: string[]; transcriptJson: string }[];
+}
+
+function packStructured(result: ElectionResult): string {
+  const packed: PackedStructured = {
+    kind: 'structured-v1',
+    spec: result.spec,
+    results: result.results.map((row) => ({
+      id: row.id,
+      title: row.title,
+      tags: row.tags,
+      candidates: row.candidates,
+      transcriptJson: transcriptToJSON(row.transcript),
+    })),
+  };
+  return JSON.stringify(packed);
+}
+
+function unpackStructured(raw: string): ElectionResult {
+  const parsed = JSON.parse(raw) as PackedStructured;
+  return {
+    spec: parsed.spec,
+    results: parsed.results.map((row) => ({
+      id: row.id,
+      title: row.title,
+      tags: row.tags,
+      candidates: row.candidates,
+      transcript: transcriptFromJSON(row.transcriptJson),
+    })),
+  };
 }
 
 function pt(hex: string): Point {
@@ -145,6 +229,7 @@ export class ElectionHost {
 
   async create(input: ManifestIn): Promise<PublicElection> {
     const m = Manifest.parse(input);
+    if (m.spec) assertStructured(m.spec, m.profile);
     const id = randomBytes(8).toString('hex');
     const dir = path.join(this.dataDir, id);
     mkdirSync(dir, { recursive: true });
@@ -158,9 +243,10 @@ export class ElectionHost {
     try {
       const board = new DurableBoard(path.join(dir, 'board.sqlite'));
       board.setMeta('contest', m.contest);
-      board.setMeta('candidates', JSON.stringify(m.candidates));
+      board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
       board.setMeta('profile', m.profile);
-      board.setMeta('selectionLimit', String(m.selectionLimit));
+      board.setMeta('selectionLimit', String(m.spec ? 1 : m.selectionLimit));
+      if (m.spec) board.setMeta('spec', JSON.stringify(m.spec));
       board.setMeta('trustees', String(m.trustees));
       board.setMeta('threshold', String(m.threshold));
       board.setMeta('phase', 'draft');
@@ -172,6 +258,20 @@ export class ElectionHost {
       const reg = new DatabaseSync(path.join(dir, 'registrar.sqlite'));
       reg.exec('CREATE TABLE voters (voter_id TEXT PRIMARY KEY, pickup_hash TEXT NOT NULL, credential_pub TEXT)');
       reg.close();
+      if (m.spec) {
+        const leavesDir = path.join(dir, 'leaves');
+        mkdirSync(leavesDir, { recursive: true });
+        const signer = hexToBytes(board.getMeta('signer_secret')!);
+        for (const leaf of leafContests(m.spec)) {
+          const leafBoard = new DurableBoard(path.join(leavesDir, `${leaf.id}.sqlite`), signer);
+          leafBoard.setMeta('contest', leaf.id);
+          leafBoard.setMeta('title', leaf.title);
+          leafBoard.setMeta('candidates', JSON.stringify(leaf.candidates));
+          leafBoard.setMeta('selectionLimit', String(leaf.selectionLimit ?? 1));
+          leafBoard.setMeta('tags', JSON.stringify(leaf.tags));
+          leafBoard.close();
+        }
+      }
       board.close();
     } catch (err) {
       await stopLive(session.live);
@@ -216,6 +316,37 @@ export class ElectionHost {
     return new DurableBoard(path.join(this.dir(id), 'board.sqlite'));
   }
 
+  private specOf(board: DurableBoard): ElectionSpec | null {
+    const raw = board.getMeta('spec');
+    return raw ? JSON.parse(raw) as ElectionSpec : null;
+  }
+
+  private openLeaf(id: string, leafId: string): DurableBoard {
+    if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(leafId)) throw new Error('bad contest id');
+    return new DurableBoard(path.join(this.dir(id), 'leaves', `${leafId}.sqlite`));
+  }
+
+  private leafView(id: string, spec: ElectionSpec): PublicLeaf[] {
+    return leafContests(spec).map((leaf) => {
+      const board = this.openLeaf(id, leaf.id);
+      try {
+        const size = board.size();
+        const staged = board.stagedCount();
+        const published = board.getMeta('published') === '1';
+        return {
+          id: leaf.id,
+          title: leaf.title,
+          candidates: JSON.parse(board.getMeta('candidates')!) as string[],
+          selectionLimit: Number(board.getMeta('selectionLimit')),
+          numBallots: size > 0 ? size : staged,
+          boardRoot: published ? board.root() : null,
+        };
+      } finally {
+        board.close();
+      }
+    });
+  }
+
   list(): PublicElection[] {
     return readdirSync(this.dataDir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && /^[a-f0-9]{16}$/.test(d.name))
@@ -227,6 +358,9 @@ export class ElectionHost {
     const phase = board.getMeta('phase') as Phase;
     const size = board.size();
     const staged = board.stagedCount();
+    const spec = this.specOf(board);
+    const leaves = spec ? this.leafView(id, spec) : undefined;
+    const publishedLeaves = leaves?.every((leaf) => leaf.boardRoot) ?? false;
     const out: PublicElection = {
       id,
       contest: board.getMeta('contest')!,
@@ -237,12 +371,15 @@ export class ElectionHost {
       threshold: Number(board.getMeta('threshold')),
       phase,
       nextPhase: nextPhase(phase),
-      boardRoot: size ? board.root() : null,
+      boardRoot: leaves
+        ? (publishedLeaves && leaves.length > 0 ? bundleRoot(leaves.map((leaf) => leaf.boardRoot!)) : null)
+        : (size ? board.root() : null),
       frozen: board.frozen,
-      numBallots: size > 0 ? size : staged,
+      numBallots: leaves ? leaves.reduce((sum, leaf) => sum + leaf.numBallots, 0) : (size > 0 ? size : staged),
       publicKey: board.getMeta('publicKey')!,
       softwareIndependent: false,
       disclaimer: DISCLAIMER,
+      ...(leaves ? { leaves } : {}),
     };
     board.close();
     return out;
@@ -262,11 +399,26 @@ export class ElectionHost {
         board.setMeta('roll', JSON.stringify(pubs));
       }
       if (to === 'closed' && board.getMeta('profile') !== 'governance') {
-        this.flushPending(board);
+        const spec = this.specOf(board);
+        if (spec) {
+          for (const leaf of leafContests(spec)) {
+            const leafBoard = this.openLeaf(id, leaf.id);
+            try { this.flushPending(leafBoard); } finally { leafBoard.close(); }
+          }
+        } else {
+          this.flushPending(board);
+        }
       }
       if (to === 'published') {
         if (!board.getMeta('tally')) throw new Error('tally before publish');
         board.freeze();
+        const spec = this.specOf(board);
+        if (spec) {
+          for (const leaf of leafContests(spec)) {
+            const leafBoard = this.openLeaf(id, leaf.id);
+            try { leafBoard.freeze(); } finally { leafBoard.close(); }
+          }
+        }
       }
       board.setMeta('phase', to);
     } finally {
@@ -282,6 +434,7 @@ export class ElectionHost {
    */
   private flushPending(board: DurableBoard): void {
     if (board.size() > 0) throw new Error('board already has entries');
+    if (board.getMeta('published') === '1') return;
     const published = board.publishStaged();
     const items = board.payloads();
     if (items.length !== published) throw new Error('staged publication diverged');
@@ -292,6 +445,7 @@ export class ElectionHost {
       board.setMeta(`ballot:${i}`, wire);
     });
     board.setMeta('pending', '[]');
+    board.setMeta('published', '1');
   }
 
   /** Registrar accepts a voter-contributed public key. The secret stays with the voter. */
@@ -343,14 +497,34 @@ export class ElectionHost {
   cast(id: string, body: CastBodyIn): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
     const parsed = CastBody.parse(body);
     const board = this.openBoard(id);
+    let leaf: DurableBoard | null = null;
     try {
       if (board.getMeta('phase') !== 'casting') throw new Error('ballots are accepted only during casting');
       if (board.getMeta('profile') === 'governance') throw new Error('governance profile uses a public signed ballot, not a secret one');
-      const limit = Number(board.getMeta('selectionLimit'));
+      const spec = this.specOf(board);
+      let target = board;
+      let contest: string;
+      let candidates: string[];
+      let limit: number;
+      if (spec) {
+        if (!parsed.contestId) throw new Error('name the contest');
+        const row = leafContests(spec).find((item) => item.id === parsed.contestId);
+        if (!row) throw new Error('unknown contest');
+        leaf = this.openLeaf(id, row.id);
+        target = leaf;
+        contest = row.id;
+        candidates = JSON.parse(leaf.getMeta('candidates')!) as string[];
+        limit = Number(leaf.getMeta('selectionLimit'));
+      } else {
+        if (parsed.contestId) throw new Error('this election has one contest');
+        contest = board.getMeta('contest')!;
+        candidates = JSON.parse(board.getMeta('candidates')!) as string[];
+        limit = Number(board.getMeta('selectionLimit'));
+      }
       const { pub, sel, sig } = selectionFrom(parsed);
-      if (sel.enc.length !== JSON.parse(board.getMeta('candidates')!).length) throw new Error('ballot width does not match the candidate list');
+      if (sel.enc.length !== candidates.length) throw new Error('ballot width does not match the candidate list');
       const ballotId = ballotIdOf(sel.enc);
-      if (board.isSpoiled(ballotId)) throw new Error('this prepared ballot was challenged and cannot be cast');
+      if (target.isSpoiled(ballotId)) throw new Error('this prepared ballot was challenged and cannot be cast');
       const roll = new Set(JSON.parse(board.getMeta('roll')!) as string[]);
       const pubHex = pointToHex(pub);
       if (!roll.has(pubHex)) throw new Error('credential is not on the frozen roll');
@@ -359,20 +533,21 @@ export class ElectionHost {
         if (!verifyBit(pk, sel.enc[j]!, sel.bitProofs[j]!)) throw new Error('ballot validity proof rejected');
       }
       if (!verifySumEqual(pk, addCiphertexts(sel.enc), sel.sumProof, limit)) throw new Error('selection-limit proof rejected');
-      const ctx = electionContext(board.getMeta('contest')!, pk, JSON.parse(board.getMeta('candidates')!));
+      const ctx = electionContext(contest, pk, candidates);
       if (!verifySig(pub, signingBytes(ctx, sel), sig)) throw new Error('ballot signature rejected');
       const payload = boardBytes(ctx, pub, sel, sig);
       const stored: StoredBallot = { ...parsed, credentialPub: pubHex };
       let acceptance: { hash: string; sigHex: string; signerPubHex: string };
       try {
-        acceptance = board.accept(pubHex, pubHex, payload);
+        acceptance = target.accept(pubHex, pubHex, payload);
       } catch (err) {
         if (err instanceof Error && err.message === 'duplicate nullifier') throw new Error('credential already voted');
         throw err;
       }
-      board.setMeta(`accepted:${acceptance.hash}`, JSON.stringify(stored));
+      target.setMeta(`accepted:${acceptance.hash}`, JSON.stringify(stored));
       return { ballotId, acceptance };
     } finally {
+      leaf?.close();
       board.close();
     }
   }
@@ -385,8 +560,17 @@ export class ElectionHost {
       board.close();
       throw new Error('spoil is only recorded while the election is open');
     }
-    board.spoil(ballotId);
+    const spec = this.specOf(board);
+    if (!spec) {
+      board.spoil(ballotId);
+      board.close();
+      return;
+    }
     board.close();
+    for (const leaf of leafContests(spec)) {
+      const leafBoard = this.openLeaf(id, leaf.id);
+      try { leafBoard.spoil(ballotId); } finally { leafBoard.close(); }
+    }
   }
 
   private stored(board: DurableBoard): StoredBallot[] {
@@ -400,7 +584,7 @@ export class ElectionHost {
     return out;
   }
 
-  async tally(id: string): Promise<{ results: number[]; ok: boolean; transcriptJson: string }> {
+  async tally(id: string): Promise<{ results: number[]; ok: boolean; transcriptJson: string; contests?: { id: string; title: string; results: number[] }[] }> {
     const board = this.openBoard(id);
     try {
       if (board.getMeta('phase') !== 'tallying' && board.getMeta('phase') !== 'published') {
@@ -408,61 +592,112 @@ export class ElectionHost {
       }
       if (board.getMeta('profile') === 'governance') throw new Error('governance tally is a public weight sum');
       const existing = board.getMeta('tally');
-      if (existing) return JSON.parse(existing) as { results: number[]; ok: boolean; transcriptJson: string };
+      if (existing) return JSON.parse(existing) as { results: number[]; ok: boolean; transcriptJson: string; contests?: { id: string; title: string; results: number[] }[] };
+      const spec = this.specOf(board);
       const record = readPublicTrustees(this.dir(id));
       const live = await ensureLive(record, this.sessions.get(id) ?? []);
       this.sessions.set(id, live);
-      const candidates = JSON.parse(board.getMeta('candidates')!) as string[];
-      const contest = board.getMeta('contest')!;
-      const limit = Number(board.getMeta('selectionLimit'));
+      const trustees = Number(board.getMeta('trustees'));
       const threshold = Number(board.getMeta('threshold'));
-      const roll = (JSON.parse(board.getMeta('roll')!) as string[]).map(pt);
-      const ballotsIn = this.stored(board);
-      const publicKey = pt(record.publicKey);
-      const commitments = record.jointCommitments.map(pt);
-      const ctx = electionContext(contest, publicKey, candidates);
-      const prepared = ballotsIn.map((b) => selectionFrom(b));
-      const ballots: BallotEntry[] = prepared.map((e, i) => ({
-        voter: `ballot-${i + 1}`,
-        credentialPub: e.pub,
-        selection: e.sel,
-        sig: e.sig,
-      }));
-      const aggregates = candidates.map((_, j) => addCiphertexts(ballots.map((b) => b.selection.enc[j]!)));
-      const decShares = await collectDecryptionShares(live, record, loadCoordinator(this.dir(id)), aggregates, threshold);
-      const results = aggregates.map((agg, j) => {
-        const combined = combineShares(decShares.map((ds) => ({ index: ds.trusteeIndex, d: ds.shares[j]! })));
-        return discreteLog(agg.b.subtract(combined), ballots.length * limit);
-      });
-      const transcript: Transcript = {
-        contest, candidates, numVoters: ballots.length, selectionLimit: limit, eligibleRoll: roll,
-        publicKey, commitments, trustees: Number(board.getMeta('trustees')),
-        threshold, ballots, boardRoot: board.root(), aggregates, decShares, results,
-      };
-      // The host board order is cast order. verifyTranscript rebuilds the Merkle
-      // root from ballots sorted by credential. Re-append is not how the live
-      // board works, so compare against a root rebuilt the same way the verifier does.
-      const checkBoard = new BulletinBoard();
-      for (const b of ballots) checkBoard.append(boardBytes(ctx, b.credentialPub, b.selection, b.sig));
-      if (checkBoard.root() !== board.root()) throw new Error('live board root diverges from the sorted transcript');
-      transcript.boardRoot = board.root();
-      const verdict = verifyTranscript(transcript);
-      if (!verdict.ok) throw new Error(`tally failed verification: ${verdict.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')}`);
-      const packed = { results, ok: true, transcriptJson: transcriptToJSON(transcript) };
+      const roll = JSON.parse(board.getMeta('roll')!) as string[];
+      if (!spec) {
+        const candidates = JSON.parse(board.getMeta('candidates')!) as string[];
+        const contest = board.getMeta('contest')!;
+        const limit = Number(board.getMeta('selectionLimit'));
+        const transcript = await this.tallyOpened(id, board, record, live, contest, candidates, limit, trustees, threshold, roll);
+        const verdict = verifyTranscript(transcript);
+        if (!verdict.ok) throw new Error(`tally failed verification: ${verdict.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')}`);
+        const packed = { results: transcript.results, ok: true, transcriptJson: transcriptToJSON(transcript) };
+        board.setMeta('tally', JSON.stringify(packed));
+        board.setMeta('liveRoot', board.root());
+        return packed;
+      }
+      const contests: { id: string; title: string; results: number[] }[] = [];
+      const results: ElectionResult['results'] = [];
+      for (const leaf of leafContests(spec)) {
+        const leafBoard = this.openLeaf(id, leaf.id);
+        try {
+          const candidates = JSON.parse(leafBoard.getMeta('candidates')!) as string[];
+          const limit = Number(leafBoard.getMeta('selectionLimit'));
+          const transcript = await this.tallyOpened(id, leafBoard, record, live, leaf.id, candidates, limit, trustees, threshold, roll);
+          results.push({ id: leaf.id, title: leaf.title, tags: leaf.tags, candidates, transcript });
+          contests.push({ id: leaf.id, title: leaf.title, results: transcript.results });
+          leafBoard.setMeta('tally', transcriptToJSON(transcript));
+        } finally {
+          leafBoard.close();
+        }
+      }
+      const bundle: ElectionResult = { spec, results };
+      const verdict = verifyStructured(bundle);
+      if (!verdict.ok) throw new Error(`structured tally failed verification: ${verdict.checks.filter((c) => !c.ok).map((c) => c.name).join('; ')}`);
+      const packed = { results: [] as number[], ok: true, transcriptJson: packStructured(bundle), contests };
       board.setMeta('tally', JSON.stringify(packed));
-      board.setMeta('liveRoot', board.root());
       return packed;
     } finally {
       board.close();
     }
   }
 
+  /** Decrypt one published board. The joint scalar is not assembled. An empty board decrypts the identity aggregate. */
+  private async tallyOpened(
+    id: string,
+    board: DurableBoard,
+    record: ReturnType<typeof readPublicTrustees>,
+    live: LiveTrustee[],
+    contest: string,
+    candidates: string[],
+    limit: number,
+    trustees: number,
+    threshold: number,
+    rollHex: string[],
+  ): Promise<Transcript> {
+    const roll = rollHex.map(pt);
+    const ballotsIn = this.stored(board);
+    const publicKey = pt(record.publicKey);
+    const commitments = record.jointCommitments.map(pt);
+    const ctx = electionContext(contest, publicKey, candidates);
+    const prepared = ballotsIn.map((b) => selectionFrom(b));
+    const ballots: BallotEntry[] = prepared.map((e, i) => ({
+      voter: `ballot-${i + 1}`,
+      credentialPub: e.pub,
+      selection: e.sel,
+      sig: e.sig,
+    }));
+    const aggregates = candidates.map((_, j) => addCiphertexts(ballots.map((b) => b.selection.enc[j]!)));
+    const decShares = await collectDecryptionShares(live, record, loadCoordinator(this.dir(id)), aggregates, threshold);
+    const results = aggregates.map((agg, j) => {
+      const combined = combineShares(decShares.map((ds) => ({ index: ds.trusteeIndex, d: ds.shares[j]! })));
+      return discreteLog(agg.b.subtract(combined), ballots.length * limit);
+    });
+    const transcript: Transcript = {
+      contest, candidates, numVoters: ballots.length, selectionLimit: limit, eligibleRoll: roll,
+      publicKey, commitments, trustees, threshold, ballots, boardRoot: board.root(), aggregates, decShares, results,
+    };
+    const checkBoard = new BulletinBoard();
+    for (const b of ballots) checkBoard.append(boardBytes(ctx, b.credentialPub, b.selection, b.sig));
+    if (checkBoard.root() !== board.root()) throw new Error('live board root diverges from the sorted transcript');
+    return transcript;
+  }
+
   trusteesPublic(id: string): { index: number; verificationKey: string }[] {
     return readPublicTrustees(this.dir(id)).verificationKeys;
   }
 
-  boardView(id: string): { size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[]; signed: SignedRoot } {
-    const board = this.openBoard(id);
+  boardView(id: string, contestId?: string): { size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[]; signed: SignedRoot; contestId?: string } {
+    const parent = this.openBoard(id);
+    const spec = this.specOf(parent);
+    if (contestId) {
+      if (!spec) {
+        parent.close();
+        throw new Error('this election has one contest');
+      }
+      if (!leafContests(spec).some((leaf) => leaf.id === contestId)) {
+        parent.close();
+        throw new Error('unknown contest');
+      }
+    }
+    parent.close();
+    const board = contestId ? this.openLeaf(id, contestId) : this.openBoard(id);
     const items = board.payloads();
     const anchoredAt = board.getMeta('anchoredAt') ?? new Date(0).toISOString();
     if (!board.getMeta('anchoredAt')) board.setMeta('anchoredAt', anchoredAt);
@@ -473,6 +708,7 @@ export class ElectionHost {
       frozen: board.frozen,
       entries: items.map((p, seq) => ({ seq, payloadHex: bytesToHex(p) })),
       signed,
+      ...(contestId ? { contestId } : {}),
     };
     board.close();
     return out;
@@ -535,6 +771,10 @@ export class ElectionHost {
     const board = this.openBoard(id);
     const raw = board.getMeta('tally');
     const contest = board.getMeta('contest')!;
+    if (board.getMeta('spec')) {
+      board.close();
+      throw new Error('paper comparison for a structured election is not a single tally');
+    }
     board.close();
     if (!raw) throw new Error('tally the digital companion before comparing paper');
     const { results } = JSON.parse(raw) as { results: number[] };
@@ -544,7 +784,7 @@ export class ElectionHost {
     return { ...audit, arloCsv: csv, softwareIndependent: false };
   }
 
-  verify(id: string): { ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null } {
+  verify(id: string): { ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null; contests?: { id: string; title: string; results: number[] }[] } {
     const board = this.openBoard(id);
     const raw = board.getMeta('tally');
     board.close();
@@ -554,6 +794,16 @@ export class ElectionHost {
     if (parsed.kind === 'governance-public') {
       return { ok: true, checks: [{ name: 'Governance profile is a public weight sum, not a secret-ballot transcript', ok: true }], results: packed.results };
     }
+    if (parsed.kind === 'structured-v1') {
+      const bundle = unpackStructured(packed.transcriptJson);
+      const verdict = verifyStructured(bundle);
+      return {
+        ok: verdict.ok,
+        checks: verdict.checks,
+        results: null,
+        contests: bundle.results.map((row) => ({ id: row.id, title: row.title, results: row.transcript.results })),
+      };
+    }
     const verdict = verifyTranscript(transcriptFromJSON(packed.transcriptJson));
     return { ok: verdict.ok, checks: verdict.checks, results: verdict.results };
   }
@@ -561,13 +811,24 @@ export class ElectionHost {
   /** Recover the signature for a hash the voter already holds. No plaintext is returned. */
   acceptance(id: string, hash: string): { hash: string; sigHex: string; signerPubHex: string } | null {
     const board = this.openBoard(id);
+    const spec = this.specOf(board);
     try {
       const row = board.acceptance(hash);
-      if (!row || !DurableBoard.verifyAcceptance(row.hash, row.sigHex, row.signerPubHex)) return null;
-      return row;
+      if (row && DurableBoard.verifyAcceptance(row.hash, row.sigHex, row.signerPubHex)) return row;
     } finally {
       board.close();
     }
+    if (!spec) return null;
+    for (const leaf of leafContests(spec)) {
+      const leafBoard = this.openLeaf(id, leaf.id);
+      try {
+        const row = leafBoard.acceptance(hash);
+        if (row && DurableBoard.verifyAcceptance(row.hash, row.sigHex, row.signerPubHex)) return row;
+      } finally {
+        leafBoard.close();
+      }
+    }
+    return null;
   }
 
   signedRootsForTest(id: string, at: string): SignedRoot {

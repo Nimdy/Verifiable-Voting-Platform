@@ -78,7 +78,10 @@ export function startServer(host: ElectionHost, port: number): Promise<{ port: n
         }
         if (req.method === 'POST' && action === 'tally') return send(res, 200, await host.tally(id));
         if (req.method === 'GET' && action === 'trustees') return send(res, 200, host.trusteesPublic(id));
-        if (req.method === 'GET' && action === 'board') return send(res, 200, host.boardView(id));
+        if (req.method === 'GET' && action === 'board') {
+          const contest = url.searchParams.get('contest') ?? undefined;
+          return send(res, 200, host.boardView(id, contest));
+        }
         if (req.method === 'GET' && action === 'acceptance' && parts[4]) {
           const row = host.acceptance(id, parts[4]);
           if (!row) return send(res, 404, { error: 'no signed acceptance for that hash' });

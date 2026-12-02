@@ -73,17 +73,42 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
   const [trustees, setTrustees] = useState(3);
   const [threshold, setThreshold] = useState(2);
   const [profile, setProfile] = useState('society');
+  const [hierarchical, setHierarchical] = useState(false);
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onCreate({ contest, candidates: candidates.split(',').map((s) => s.trim()).filter(Boolean), trustees, threshold, profile }); }}>
+    <form className="space-y-3" onSubmit={(e) => {
+      e.preventDefault();
+      if (hierarchical) {
+        onCreate({
+          contest: contest.trim() || 'Club',
+          trustees,
+          threshold,
+          profile: 'society',
+          spec: {
+            title: contest.trim() || 'Club',
+            contests: [
+              { id: 'officers', title: 'Officers', tags: ['club'] },
+              { id: 'chair', title: 'Chair', tags: ['officers'], parent: 'officers', candidates: ['Ada', 'Grace'] },
+              { id: 'budget', title: 'Budget', tags: ['officers'], parent: 'officers', candidates: ['Spend', 'Save'] },
+            ],
+          },
+        });
+        return;
+      }
+      onCreate({ contest, candidates: candidates.split(',').map((s) => s.trim()).filter(Boolean), trustees, threshold, profile });
+    }}>
       <h1 className="text-xl">Elections</h1>
       <label className="block text-sm">Contest<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={contest} onChange={(e) => setContest(e.target.value)} /></label>
-      <label className="block text-sm">Candidates, comma-separated<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={candidates} onChange={(e) => setCandidates(e.target.value)} /></label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={hierarchical} onChange={(e) => { setHierarchical(e.target.checked); if (e.target.checked) setProfile('society'); }} />
+        <span>Two-contest club ballot. Chair is Ada or Grace. Budget is Spend or Save. One credential votes once in each contest. The candidate box is not used.</span>
+      </label>
+      <label className="block text-sm">Candidates, comma-separated<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={candidates} onChange={(e) => setCandidates(e.target.value)} disabled={hierarchical} /></label>
       <div className="flex gap-3">
         <label className="text-sm">Trustees<input className="mt-1 block w-24 rounded border border-line bg-surface-2 px-3 py-2" type="number" min={1} value={trustees} onChange={(e) => setTrustees(Number(e.target.value))} /></label>
         <label className="text-sm">Threshold<input className="mt-1 block w-24 rounded border border-line bg-surface-2 px-3 py-2" type="number" min={1} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} /></label>
       </div>
       <label className="block text-sm">Profile
-        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={profile} onChange={(e) => setProfile(e.target.value)}>
+        <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={hierarchical ? 'society' : profile} onChange={(e) => setProfile(e.target.value)} disabled={hierarchical}>
           <option value="society">society (secret ballot)</option>
           <option value="governance">governance (public choice)</option>
           <option value="polling-place">polling-place (paper is the record)</option>
@@ -108,6 +133,7 @@ function Admin({ election, ids, id, setId, run }: { election: Election | null; i
         </select>
       </label>
       {election && <p className="font-mono text-sm text-ink-muted">Phase {election.phase}. Next: {election.nextPhase ?? 'none'}. Ballots recorded: {election.numBallots}.</p>}
+      {election?.leaves && <ul className="text-sm text-ink-muted">{election.leaves.map((leaf) => <li key={leaf.id}>{leaf.title}: {leaf.candidates.join(', ')} · accepted {leaf.numBallots}</li>)}</ul>}
       {election?.nextPhase && <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => { await api(`/api/elections/${election.id}/transition`, { method: 'POST', body: JSON.stringify({ to: election.nextPhase }) }); })}>Advance to {election.nextPhase}</button>}
       <label className="block text-sm">Voter ids, one per line
         <textarea className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" rows={4} value={roster} onChange={(e) => setRoster(e.target.value)} />
@@ -181,7 +207,32 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
         setInfo('Credential created in this browser. The secret was not sent to the host.');
       })}>Create credential and claim</button>
       {Object.keys(held).length > 0 && <ul className="font-mono text-xs text-ink-faint">{Object.values(held).map((row) => <li key={row.voterId}>{row.voterId} {row.pub.slice(0, 24)}…</li>)}</ul>}
-      <div className="flex flex-wrap gap-2">
+      {election.leaves && election.leaves.length > 0 ? election.leaves.map((leaf) => (
+        <section key={leaf.id} className="space-y-2 rounded border border-line p-3">
+          <h2 className="text-base">{leaf.title}</h2>
+          <p className="text-xs text-ink-faint">Accepted {leaf.numBallots}. {leaf.boardRoot ? `Published root ${leaf.boardRoot.slice(0, 16)}…` : 'Not on the public log yet.'}</p>
+          <div className="flex flex-wrap gap-2">
+            {leaf.candidates.map((name, choice) => (
+              <button key={name} className="rounded border border-line bg-surface-2 px-4 py-3 text-sm" onClick={() => run(async () => {
+                if (!active) throw new Error('claim a credential in this browser first');
+                const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
+                const built = await buildCastWasm({
+                  contest: leaf.id,
+                  contestId: leaf.id,
+                  candidates: leaf.candidates,
+                  publicKey: election.publicKey,
+                  selectionLimit: leaf.selectionLimit,
+                }, cred, choice);
+                const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+                const hash = accepted.acceptance?.hash;
+                setInfo(hash
+                  ? `${leaf.title}: encrypted ballot accepted. Signed acceptance ${hash.slice(0, 16)}… does not reveal the choice. The same credential can still vote in another contest.`
+                  : `${leaf.title}: encrypted ballot accepted. Ballot id ${built.id.slice(0, 16)}…`);
+              })}>Vote {name}</button>
+            ))}
+          </div>
+        </section>
+      )) : <div className="flex flex-wrap gap-2">
         {election.candidates.map((name, choice) => (
           <button key={name} className="rounded border border-line bg-surface-2 px-4 py-3 text-sm" onClick={() => run(async () => {
             if (!active) throw new Error('claim a credential in this browser first');
@@ -200,8 +251,8 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
               : `Encrypted ballot accepted. The host did not receive the choice. Ballot id ${built.id.slice(0, 16)}…`);
           })}>Vote {name}</button>
         ))}
-      </div>
-      {election.profile !== 'governance' && <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
+      </div>}
+      {election.profile !== 'governance' && !election.leaves && <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
         if (!active) throw new Error('claim a credential in this browser first');
         const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
         const built = await buildCastWasm(election, cred, 0);
@@ -229,15 +280,17 @@ function Trustees({ election, run, setInfo }: { election: Election | null; run: 
       {rows.length === 0 && <p className="text-sm text-ink-faint">No trustee keys loaded.</p>}
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={election.phase !== 'tallying' && election.phase !== 'published'} onClick={() => run(async () => {
         const path = election.profile === 'governance' ? 'governance-tally' : 'tally';
-        const tally = await api<{ results: number[] }>(`/api/elections/${election.id}/${path}`, { method: 'POST', body: '{}' });
-        setInfo(`Tally ${tally.results.join(', ')}`);
+        const tally = await api<{ results: number[]; contests?: { title: string; results: number[] }[] }>(`/api/elections/${election.id}/${path}`, { method: 'POST', body: '{}' });
+        setInfo(tally.contests
+          ? tally.contests.map((leaf) => `${leaf.title} ${leaf.results.join(', ')}`).join(' · ')
+          : `Tally ${tally.results.join(', ')}`);
       })}>Run tally</button>
     </div>
   );
 }
 
 function Verify({ election }: { election: Election | null }) {
-  const [report, setReport] = useState<{ ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null } | null>(null);
+  const [report, setReport] = useState<{ ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null; contests?: { title: string; results: number[] }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
   return (
@@ -252,6 +305,7 @@ function Verify({ election }: { election: Election | null }) {
       {error && <p role="alert" className="text-sm text-fail">{error}</p>}
       {report && <ul className="space-y-1 text-sm">{report.checks.map((c) => <li key={c.name} className={c.ok ? 'text-pass' : 'text-fail'}>{c.ok ? 'Pass' : 'Fail'} — {c.name}{c.detail ? ` (${c.detail})` : ''}</li>)}</ul>}
       {report?.results && <p className="font-mono text-sm">Results {report.results.join(', ')}</p>}
+      {report?.contests && <ul className="font-mono text-sm">{report.contests.map((leaf) => <li key={leaf.title}>{leaf.title}: {leaf.results.join(', ')}</li>)}</ul>}
     </div>
   );
 }
@@ -262,7 +316,15 @@ function Board({ election }: { election: Election | null }) {
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Bulletin board</h1>
-      <button className="rounded border border-line px-4 py-2 text-sm" onClick={async () => setView(await api(`/api/elections/${election.id}/board`))}>Load board</button>
+      {election.leaves && election.leaves.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {election.leaves.map((leaf) => (
+            <button key={leaf.id} className="rounded border border-line px-4 py-2 text-sm" onClick={async () => setView(await api(`/api/elections/${election.id}/board?contest=${encodeURIComponent(leaf.id)}`))}>
+              {leaf.title}{leaf.boardRoot ? ` ${leaf.boardRoot.slice(0, 8)}…` : ''}
+            </button>
+          ))}
+        </div>
+      ) : <button className="rounded border border-line px-4 py-2 text-sm" onClick={async () => setView(await api(`/api/elections/${election.id}/board`))}>Load board</button>}
       {!view && <p className="text-sm text-ink-faint">Nothing loaded.</p>}
       {view && <>
         <p className="break-all font-mono text-xs text-ink-muted">root {view.root || 'empty'} · frozen {String(view.frozen)} · entries {view.size}</p>
@@ -281,10 +343,11 @@ function Paper({ election, run }: { election: Election | null; run: (fn: () => P
     <div className="space-y-3">
       <h1 className="text-xl">Paper record</h1>
       <p className="text-sm text-ink-muted">The illustrative BRAVO check compares hand counts to the digital tally. It does not make a digital election software-independent, and it is not VotingWorks Arlo.</p>
+      {election.leaves ? <p className="text-sm text-ink-muted">This election has separate contests. The comparison below is for one published tally, so it does not apply here.</p> : null}
       <label className="block text-sm">Paper counts, one integer per candidate
         <input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={counts} onChange={(e) => setCounts(e.target.value)} />
       </label>
-      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
+      <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={Boolean(election.leaves)} onClick={() => run(async () => {
         const paperCounts = counts.split(',').map((s) => Number(s.trim()));
         const audit = await api<{ confirmed: boolean; note: string; arloCsv: string }>(`/api/elections/${election.id}/paper`, { method: 'POST', body: JSON.stringify({ paperCounts }) });
         setOut(`${audit.confirmed ? 'BRAVO confirmed the reported winner on this illustrative sample' : 'BRAVO did not confirm — escalate to a full hand count'}\n${audit.note}\n\n${audit.arloCsv}`);
