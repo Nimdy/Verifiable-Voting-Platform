@@ -1,0 +1,544 @@
+{
+  "baselineCommit": "783bf0782ec4b4964018d9cd16ef0382800fc066",
+  "observed": "2026-12-01",
+  "githubIssuesClosed": false,
+  "note": "workingTreeStatus uses implemented, verified, research-only, externally-blocked, failed, untested, or the baseline value when this session did not move the issue. verified means a command or browser walk on this machine exercised the claim. It is not an external certification.",
+  "issues": [
+    {
+      "number": 1,
+      "title": "Author THREAT_MODEL.md covering every actor and trust boundary",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 2,
+      "title": "Author SCOPE.md mapping each E2E-V guarantee to its primitive, per profile",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 3,
+      "title": "ADR: Never derive identity tokens from SSN or any durable government ID",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 4,
+      "title": "ADR: The blockchain is non-load-bearing (anchor signed Merkle roots only)",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 5,
+      "title": "ADR: No Proof-of-Stake as election authority; permissioned BFT only if any chain",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 6,
+      "title": "ADR: Paper + RLA is the only software-independence anchor",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 7,
+      "title": "ADR: Single-use enforced by published nullifiers, not TTL",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 8,
+      "title": "ADR: Independent verifier in a different language and team than the core",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 9,
+      "title": "ADR: ristretto255 + exponential ElGamal following ElectionGuard 2.x (no hand-rolled ciphers)",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 10,
+      "title": "ADR: Receipt-freeness - never give a voter a transferable proof of their vote",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 11,
+      "title": "Define the canonical transcript schema (CRYPTO_SPEC.md + transcript types)",
+      "milestone": "M0",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 12,
+      "title": "Stand up the monorepo: pnpm + Turborepo alongside a Cargo workspace",
+      "milestone": "M0",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 13,
+      "title": "Set up CI: typecheck + reference selftest on every PR",
+      "milestone": "M0",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 14,
+      "title": "Document and lock the M0 open questions before crypto work starts",
+      "milestone": "M0",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "ADR-0013 locks the ristretto vs ElectionGuard discrepancy. Other M0 questions are not all closed."
+    },
+    {
+      "number": 15,
+      "title": "Scaffold the vvp-crypto Rust crate (ristretto255 group + scalar ops)",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "cargo test pins G and Pedersen H. wasm32-unknown-unknown release rlib rebuilt 2026-12-01. No JS binding."
+    },
+    {
+      "number": 16,
+      "title": "Implement exponential ElGamal (encrypt, homomorphic add, decryption share) in Rust",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Rust encrypt, add, and small discrete log covered by cargo test. Not a full transcript serializer."
+    },
+    {
+      "number": 17,
+      "title": "Implement disjunctive Chaum-Pedersen ballot-validity proof in Rust",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Rust rejects a ciphertext of 2. One Rust bit proof is accepted by TypeScript verifyBit. Not a fuzz campaign."
+    },
+    {
+      "number": 18,
+      "title": "Implement Chaum-Pedersen decryption-correctness proof in Rust",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "implemented",
+      "evidence": "Rust decryption proof round-trip is in cargo test. No TypeScript differential vector for it yet."
+    },
+    {
+      "number": 19,
+      "title": "Implement Pedersen DKG for k-of-n threshold trustees in Rust",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "implemented",
+      "evidence": "In-process Feldman VSS. Joint secret is not returned. Not a networked DKG. Threshold tally test passed."
+    },
+    {
+      "number": 20,
+      "title": "Implement Benaloh cast-or-challenge primitive in Rust/WASM",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "implemented",
+      "evidence": "Browser challenge and host spoil list. Not a Rust/WASM Benaloh module."
+    },
+    {
+      "number": 21,
+      "title": "Implement nullifier derivation and spent-set semantics in Rust",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "implemented",
+      "evidence": "Host rejects a second cast from the same credential. Not a separate Rust nullifier crate."
+    },
+    {
+      "number": 22,
+      "title": "Compile vvp-crypto to WASM with a typed JS/TS binding",
+      "milestone": "M1",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "wasm32 rlib builds. wasm-bindgen TypeScript bindings do not exist."
+    },
+    {
+      "number": 23,
+      "title": "Build the independent Python reference verifier (vvp-verify-py)",
+      "milestone": "M1",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "This session: Python accepted the host transcript and rejected results rewritten to [0, 3]. The four-attack negative suite is still not a CI job."
+    },
+    {
+      "number": 24,
+      "title": "Cross-verify a transcript under Rust core, Python verifier, AND ElectionGuard",
+      "milestone": "M1",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "TS\u2194Rust Fiat\u2013Shamir vectors match. Python checks host transcripts. ElectionGuard was not run."
+    },
+    {
+      "number": 25,
+      "title": "Generate and publish ElectionGuard-compatible test vectors",
+      "milestone": "M1",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "failed",
+      "evidence": "No ElectionGuard vector was produced. ADR-0013: interoperability is a different unimplemented profile."
+    },
+    {
+      "number": 26,
+      "title": "Add fuzzing/property tests for proof soundness in Rust",
+      "milestone": "M1",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 27,
+      "title": "Define the ElectionManifest schema (Zod) and TypeScript types",
+      "milestone": "M2",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "Zod manifest in packages/host/src/service.ts. Create path is in the host qualification."
+    },
+    {
+      "number": 28,
+      "title": "Define the five typed ports (IdentityProvider, AnonymityLayer, TallyingScheme, BulletinBoard, Auditor)",
+      "milestone": "M2",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 29,
+      "title": "Implement the phase orchestrator (XState) for the election lifecycle",
+      "milestone": "M2",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "lifecycle.ts allows only the next phase. Not XState. Illegal skip is tested."
+    },
+    {
+      "number": 30,
+      "title": "Implement the in-memory BulletinBoard adapter",
+      "milestone": "M2",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 31,
+      "title": "Implement the postgres-log BulletinBoard adapter (default)",
+      "milestone": "M2",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "untested",
+      "evidence": "docker-compose.yml mentions Postgres and was not executed. No Postgres server was qualified."
+    },
+    {
+      "number": 32,
+      "title": "Build the BulletinBoard conformance test suite",
+      "milestone": "M2",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "packages/host/src/qualify.ts and http-qualify.ts. Not a cross-board conformance suite."
+    },
+    {
+      "number": 33,
+      "title": "Wire the kernel to run an election byte-identically across boards (M2 DoD)",
+      "milestone": "M2",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 34,
+      "title": "Implement the Belenios-style registrar (credential issuance, identity separated)",
+      "milestone": "M3",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal."
+    },
+    {
+      "number": 35,
+      "title": "Implement the casting service: signed ballots + nullifier spent-set",
+      "milestone": "M3",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused."
+    },
+    {
+      "number": 36,
+      "title": "Build the cast-or-challenge voter app (Next.js 15 + React 19 + WASM crypto)",
+      "milestone": "M3",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Vite/React platform, not Next.js and not WASM crypto. Chromium walkthrough passed."
+    },
+    {
+      "number": 37,
+      "title": "Implement k-of-n Pedersen DKG threshold tally pipeline",
+      "milestone": "M3",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "In-process 2-of-3 tally returned [2, 1] and the transcript verified. Not a multi-machine ceremony."
+    },
+    {
+      "number": 38,
+      "title": "Run a club-style election end to end and verify from the transcript (M3 DoD)",
+      "milestone": "M3",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "HTTP rehearsal and Chromium society election through tally and transcript checks."
+    },
+    {
+      "number": 39,
+      "title": "Build the admin/operator console (create election, pick adapters and strategy)",
+      "milestone": "M3",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "Administration workspace: create, roster, phase advance. Browser-tested."
+    },
+    {
+      "number": 40,
+      "title": "Implement the coordinator lifecycle control plane",
+      "milestone": "M3",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "Phase transitions are the control plane. Direct cast outside casting returns 400."
+    },
+    {
+      "number": 41,
+      "title": "Voter-facing transcript explorer / public verification page",
+      "milestone": "M3",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "verified",
+      "evidence": "Verification workspace listed passing checks for the browser election. Download link is present."
+    },
+    {
+      "number": 42,
+      "title": "Specify the VVPAT paper-ballot record and chain-of-custody (polling-place)",
+      "milestone": "M4",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 43,
+      "title": "Integrate risk-limiting audit tooling (ballot-polling + comparison)",
+      "milestone": "M4",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "implemented",
+      "evidence": "Illustrative BRAVO only. Arlo was not installed or run."
+    },
+    {
+      "number": 44,
+      "title": "Demonstrate RLA catches an injected endpoint vote-flip (M4 DoD)",
+      "milestone": "M4",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "verified",
+      "evidence": "Paper counts that disagree with the digital tally were not confirmed, in qualify and in the browser."
+    },
+    {
+      "number": 45,
+      "title": "Implement gasless EIP-712 signed-vote VoteTransport (governance profile)",
+      "milestone": "M5",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Governance transport is ed25519 over vvp-gov-v1, not EIP-712. No real funds."
+    },
+    {
+      "number": 46,
+      "title": "Implement pluggable voting-power strategies at a frozen snapshot",
+      "milestone": "M5",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 47,
+      "title": "Add optional trustless optimistic settlement (oSnap/SafeSnap) with dispute window",
+      "milestone": "M5",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 48,
+      "title": "Run a gasless DAO proposal that settles trustlessly (M5 DoD)",
+      "milestone": "M5",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 49,
+      "title": "Implement the Terelius-Wikstrom verifiable mixnet (ranked / write-in)",
+      "milestone": "M6",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 50,
+      "title": "Implement optional coercion-resistant tiers (Selene, MACI/Semaphore, JCJ/Civitas)",
+      "milestone": "M6",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 51,
+      "title": "Implement anchor adapters (anchor-evm, anchor-cosmos, anchor-bitcoin) for signed roots only",
+      "milestone": "M6",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "Host signs the board root locally. No EVM, Cosmos, or Bitcoin adapter."
+    },
+    {
+      "number": 52,
+      "title": "Demonstrate parallel anchoring to Postgres + IPFS + permissioned BFT with identical verification (M6 DoD)",
+      "milestone": "M6",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 53,
+      "title": "Build the adversary lab demonstrating why the original concept fails",
+      "milestone": "M6",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "implemented",
+      "evidence": "Browser lab detected an inflated total and a duplicated ballot on a synthetic transcript. Not every fault in the directive."
+    },
+    {
+      "number": 54,
+      "title": "Commission external cryptographic review and red-team",
+      "milestone": "M7",
+      "baselineStatus": "externally-blocked",
+      "workingTreeStatus": "externally-blocked",
+      "evidence": "Unchanged. Not performed in this session."
+    },
+    {
+      "number": 55,
+      "title": "Produce signed, reproducible release builds",
+      "milestone": "M7",
+      "baselineStatus": "externally-blocked",
+      "workingTreeStatus": "externally-blocked",
+      "evidence": "Unchanged. Not performed in this session."
+    },
+    {
+      "number": 56,
+      "title": "Run a low-stakes pilot election (club or DAO) - explicitly not a binding public election",
+      "milestone": "M7",
+      "baselineStatus": "externally-blocked",
+      "workingTreeStatus": "externally-blocked",
+      "evidence": "Unchanged. Not performed in this session."
+    },
+    {
+      "number": 57,
+      "title": "Write the docker-compose for the full self-hostable stack",
+      "milestone": "M7",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "untested",
+      "evidence": "Dockerfile and docker-compose.yml are in the tree. Docker was not executed."
+    },
+    {
+      "number": 58,
+      "title": "Interactive lifecycle dashboard (role-based, end-to-end walkthrough)",
+      "milestone": "M3",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Platform workspaces were exercised in Chromium, including a 390px layout."
+    },
+    {
+      "number": 59,
+      "title": "Hierarchical, tagged multi-contest ballots (parent \u2192 drill-down)",
+      "milestone": "M3",
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 65,
+      "title": "Fix stale live-demo / GitHub Pages link after the repo rename",
+      "milestone": null,
+      "baselineStatus": "verified",
+      "workingTreeStatus": "verified",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 66,
+      "title": "E2E test the paper + RLA hybrid: anchor \u2192 manifest \u2192 Arlo/SHANGRLA export round-trip",
+      "milestone": "M4",
+      "baselineStatus": "implemented",
+      "workingTreeStatus": "implemented",
+      "evidence": "Arlo CSV header is produced. Arlo itself was not run."
+    },
+    {
+      "number": 67,
+      "title": "Write a \"Getting Started for Deployers\" operator guide (beyond the playground)",
+      "milestone": "M3",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "docs/OPERATOR.md records the commands that were run."
+    },
+    {
+      "number": 68,
+      "title": "Adopt SemVer + a CHANGELOG and cut the first tagged 0.x pre-release",
+      "milestone": "M7",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "implemented",
+      "evidence": "CHANGELOG.md describes 0.1.0. No git tag and no published release."
+    },
+    {
+      "number": 69,
+      "title": "Productionize everlasting / post-quantum PRIVACY (ADR-0010): port commitment-trail to Rust core + external NIZK review",
+      "milestone": "M6",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    },
+    {
+      "number": 70,
+      "title": "Research spike: post-quantum INTEGRITY options (distinct from the privacy already shipped)",
+      "milestone": "M6",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "research-only",
+      "evidence": "docs/engineering/PQ_AND_FORMAL.md. No post-quantum algorithm is implemented. The platform is not quantum-resistant."
+    },
+    {
+      "number": 71,
+      "title": "Research spike: machine-checked / formally-verified proofs for the crypto core",
+      "milestone": "M7",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "research-only",
+      "evidence": "Property checks in packages/research passed. No proof assistant ran. These are not formal proofs."
+    },
+    {
+      "number": 72,
+      "title": "Distributed / threshold Selene tracker assignment (remove the trusted tracker-assigner)",
+      "milestone": "M6",
+      "baselineStatus": "not-started",
+      "workingTreeStatus": "not-started",
+      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+    }
+  ]
+}

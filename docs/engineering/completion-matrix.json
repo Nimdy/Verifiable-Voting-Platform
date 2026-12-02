@@ -1,0 +1,1044 @@
+[
+  {
+    "number": 1,
+    "title": "Author THREAT_MODEL.md covering every actor and trust boundary",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/THREAT_MODEL.md",
+    "dependencies": [],
+    "testEvidence": "docs/THREAT_MODEL.md is in 783bf078. No CI job checks its contents.",
+    "securityAssumptions": "The threat model is a written boundary, not evidence that every listed defense is implemented.",
+    "notes": "Closed in the status scoreboard. Prose is not machine-checked, so this is not verified."
+  },
+  {
+    "number": 2,
+    "title": "Author SCOPE.md mapping each E2E-V guarantee to its primitive, per profile",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/SCOPE.md",
+    "dependencies": [],
+    "testEvidence": "docs/SCOPE.md is in 783bf078. No CI job checks its contents.",
+    "securityAssumptions": "Remote and digital-only profiles do not achieve software independence; only a paper-plus-RLA profile is claimed to.",
+    "notes": "Closed as the scope document. No conformance test ties each guarantee to code."
+  },
+  {
+    "number": 3,
+    "title": "ADR: Never derive identity tokens from SSN or any durable government ID",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0001-never-derive-identity-tokens-from-ssn-or-any-durable-governm.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0001 is Accepted in docs/ADRs. No CI job checks the ADR text.",
+    "securityAssumptions": "Identity tokens must not be derived from an SSN or other durable government identifier; the ADR does not enforce that in code.",
+    "notes": "The reference registrar issues fresh credentials, tracked separately as #34."
+  },
+  {
+    "number": 4,
+    "title": "ADR: The blockchain is non-load-bearing (anchor signed Merkle roots only)",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0002-the-blockchain-is-non-load-bearing-anchor-only-signed-merkle.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0002 is Accepted in docs/ADRs. No chain adapter is in the tree.",
+    "securityAssumptions": "A chain, if used at all, may anchor signed roots only and must never carry ballots; no such adapter is deployed here.",
+    "notes": "The in-memory seam is reference/src/anchorlog.ts and is not this ADR's deliverable."
+  },
+  {
+    "number": 5,
+    "title": "ADR: No Proof-of-Stake as election authority; permissioned BFT only if any chain",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0003-no-proof-of-stake-as-election-authority-permissioned-bft-wit.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0003 is Accepted in docs/ADRs. No chain or staking code is in the tree.",
+    "securityAssumptions": "Stake is not franchise; any future chain anchor would have to be permissioned BFT with named validators.",
+    "notes": "Related to #4. No adapter exists to uphold or violate the rule."
+  },
+  {
+    "number": 6,
+    "title": "ADR: Paper + RLA is the only software-independence anchor",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0004-paper-ballots-of-record-plus-risk-limiting-audits-are-the-on.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0004 is Accepted in docs/ADRs. No CI job checks the ADR text.",
+    "securityAssumptions": "Only voter-verified paper plus a risk-limiting audit is treated as software-independent; digital-only runs must say they are not.",
+    "notes": "Illustrative RLA code is #43/#44, not this ADR."
+  },
+  {
+    "number": 7,
+    "title": "ADR: Single-use enforced by published nullifiers, not TTL",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0005-enforce-single-use-with-published-per-credential-nullifiers-.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0005 is Accepted in docs/ADRs. Enforcement code is a different issue (#21).",
+    "securityAssumptions": "Single-use is specified as a published per-credential nullifier, never as a time-to-live.",
+    "notes": "Closed as the decision record only."
+  },
+  {
+    "number": 8,
+    "title": "ADR: Independent verifier in a different language and team than the core",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0006-the-independent-verifier-is-implemented-in-a-different-langu.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0006 is Accepted. The Python verifier (#23) and CRYPTO_SPEC.md (#11) exist; no CI job checks the ADR text.",
+    "securityAssumptions": "A second implementation in another language is required so one bug cannot hide; this ADR is not that verifier.",
+    "notes": "Status-table note that CRYPTO_SPEC.md was missing is stale after #11. Rust core and ElectionGuard cross-check still do not exist. Not ElectionGuard-compatible."
+  },
+  {
+    "number": 9,
+    "title": "ADR: ristretto255 + exponential ElGamal following ElectionGuard 2.x (no hand-rolled ciphers)",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0007-use-ristretto255-with-exponential-elgamal-following-election.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0007 is Accepted. The reference uses @noble/curves ristretto255, not audited Rust crates, and there is no ElectionGuard vector.",
+    "securityAssumptions": "The design target is ristretto255 exponential ElGamal; following that shape is not ElectionGuard interoperability.",
+    "notes": "Closed as the decision record. The reference still hand-rolls protocol proofs on top of a library curve."
+  },
+  {
+    "number": 10,
+    "title": "ADR: Receipt-freeness - never give a voter a transferable proof of their vote",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "implemented",
+    "location": "docs/ADRs/ADR-0008-receipt-freeness-never-give-a-voter-a-transferable-proof-of-.md",
+    "dependencies": [],
+    "testEvidence": "ADR-0008 is Accepted in docs/ADRs. No CI job checks the ADR text.",
+    "securityAssumptions": "A voter must not receive a transferable proof of how they voted; cast-or-challenge audit data is not such a receipt.",
+    "notes": "Closed as the decision record. Selene (#50) is mitigation only and is not this ADR."
+  },
+  {
+    "number": 11,
+    "title": "Define the canonical transcript schema (CRYPTO_SPEC.md + transcript types)",
+    "githubState": "closed",
+    "milestone": "M0",
+    "statusDoc": "done",
+    "implementationStatus": "verified",
+    "location": "docs/CRYPTO_SPEC.md",
+    "dependencies": [
+      9
+    ],
+    "testEvidence": "docs/CRYPTO_SPEC.md (vvp-cryptospec-1) is in 783bf078 and is the contract the TypeScript codec and verifier/vvp-verify-py/vvp_verify.py implement against. CI cross-verify does not diff the spec file itself.",
+    "securityAssumptions": "Independent verifiers are assumed to follow the spec's encodings and domain-separation labels; the spec is not a soundness proof.",
+    "notes": "statusDoc done per docs/STATUS.md. GitHub still carries a stale status:partial label. Body also depends on ADR-0009, which has a file and no issue number, so it is omitted from dependencies."
+  },
+  {
+    "number": 12,
+    "title": "Stand up the monorepo: pnpm + Turborepo alongside a Cargo workspace",
+    "githubState": "open",
+    "milestone": "M0",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [],
+    "testEvidence": "783bf078 has no pnpm-workspace.yaml, turbo.json, packages/, or apps/. No Cargo.toml is tracked.",
+    "securityAssumptions": "There is no workspace build graph to trust; reference/ and playground/ are separate npm trees.",
+    "notes": "Production monorepo is absent from this commit."
+  },
+  {
+    "number": 13,
+    "title": "Set up CI: typecheck + reference selftest on every PR",
+    "githubState": "open",
+    "milestone": "M0",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": ".github/workflows/ci.yml",
+    "dependencies": [],
+    "testEvidence": ".github/workflows/ci.yml on push/PR runs reference typecheck, reference/src/selftest.ts, a playground typecheck and build, and Python re-verification of seven transcript kinds. README.md has no CI badge.",
+    "securityAssumptions": "A green CI run covers the reference PoC and the Python verifier only; it is not an audit, a fuzz run, or a production build.",
+    "notes": "Left open because the README status badge acceptance item is unmet. Issue body says the monorepo (#12) is helpful, not required."
+  },
+  {
+    "number": 14,
+    "title": "Document and lock the M0 open questions before crypto work starts",
+    "githubState": "open",
+    "milestone": "M0",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "testEvidence": "No open-questions register is in docs/. This is a research ticket with no spike write-up.",
+    "securityAssumptions": "Unresolved design questions are not locked, so later work cannot point at a single signed register.",
+    "notes": "Not research-only: that label is reserved for a spike whose only artifact is research prose, and none is checked in."
+  },
+  {
+    "number": 15,
+    "title": "Scaffold the vvp-crypto Rust crate (ristretto255 group + scalar ops)",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/group.ts",
+    "dependencies": [
+      9,
+      11
+    ],
+    "testEvidence": "reference/src/group.ts is exercised throughout reference/src/selftest.ts, which CI runs. No Rust crate is in 783bf078.",
+    "securityAssumptions": "Reference scalars and points are ristretto255 via @noble/curves; discrete log is assumed hard, and this is not an audited Rust crate.",
+    "notes": "Do not read verified as the Rust scaffold. Verified means the reference group code is in the self-test."
+  },
+  {
+    "number": 16,
+    "title": "Implement exponential ElGamal (encrypt, homomorphic add, decryption share) in Rust",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/elgamal.ts",
+    "dependencies": [
+      15
+    ],
+    "testEvidence": "reference/src/elgamal.ts homomorphic tally is checked in selftest.ts section 4 and on the plurality transcript in CI. No Rust port is in 783bf078.",
+    "securityAssumptions": "Reference exponential ElGamal hides the vote under the ristretto255 discrete-log assumption and adds ciphertexts without decrypting them.",
+    "notes": "Rust implementation is not started."
+  },
+  {
+    "number": 17,
+    "title": "Implement disjunctive Chaum-Pedersen ballot-validity proof in Rust",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/proofs.ts",
+    "dependencies": [
+      16
+    ],
+    "testEvidence": "proveBit/verifyBit in reference/src/proofs.ts are checked in selftest.ts sections 1-3, including forged and mutated proofs. CI reruns that self-test. No Rust proof code is in 783bf078.",
+    "securityAssumptions": "Ballot bits are accepted only if the disjunctive Chaum-Pedersen proof verifies; Fiat-Shamir uses the reference hash-to-scalar, which is not a Merlin transcript and is not externally reviewed.",
+    "notes": "Rust implementation is not started."
+  },
+  {
+    "number": 18,
+    "title": "Implement Chaum-Pedersen decryption-correctness proof in Rust",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/proofs.ts",
+    "dependencies": [
+      16
+    ],
+    "testEvidence": "proveDecryption/verifyDecryption in reference/src/proofs.ts are checked in selftest.ts section 5. No Rust proof code is in 783bf078.",
+    "securityAssumptions": "A decryption share is accepted only with a Chaum-Pedersen proof against that trustee's verification key; a trustee can still withhold a share.",
+    "notes": "Rust implementation is not started."
+  },
+  {
+    "number": 19,
+    "title": "Implement Pedersen DKG for k-of-n threshold trustees in Rust",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/threshold.ts",
+    "dependencies": [
+      16,
+      18
+    ],
+    "testEvidence": "reference/src/threshold.ts k-of-n combine is checked in selftest.ts section 10, including fewer-than-k failure. No distributed ceremony and no Rust DKG are in 783bf078.",
+    "securityAssumptions": "The reference DKG is a single-process simulation, so the dealer process holds the polynomial and this is not a real distributed key generation.",
+    "notes": "Status calls the real distributed DKG design work. Verified applies only to the simulated reference."
+  },
+  {
+    "number": 20,
+    "title": "Implement Benaloh cast-or-challenge primitive in Rust/WASM",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/session.ts",
+    "dependencies": [
+      16
+    ],
+    "testEvidence": "reference/src/session.ts cast, spoil, and lying-device audit are checked in selftest.ts section 11. No WASM artifact is in 783bf078.",
+    "securityAssumptions": "A voter can challenge one prepared ballot before casting; the reference does not model a voter who is watched during the challenge.",
+    "notes": "No Rust/WASM port."
+  },
+  {
+    "number": 21,
+    "title": "Implement nullifier derivation and spent-set semantics in Rust",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/credentials.ts",
+    "dependencies": [
+      7
+    ],
+    "testEvidence": "The credential public key is the nullifier in reference/src/credentials.ts and reference/src/verify.ts. selftest.ts section 17 rejects a ranked double vote, and honest transcripts pass the nullifier check. Python verification of those transcripts is in CI. No Rust port is in 783bf078.",
+    "securityAssumptions": "Publishing the credential public key as the nullifier enforces single-use and also links the cast ballot to that credential on the roll.",
+    "notes": "There is no separate nullifier derivation beyond the credential public key."
+  },
+  {
+    "number": 22,
+    "title": "Compile vvp-crypto to WASM with a typed JS/TS binding",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      16,
+      17,
+      18
+    ],
+    "testEvidence": "No .wasm file, wasm-bindgen package, or Rust cdylib is in 783bf078.",
+    "securityAssumptions": "Browser crypto in this commit is the TypeScript reference itself, not a separately compiled core.",
+    "notes": "Blocked on a Rust crate that is not in this commit."
+  },
+  {
+    "number": 23,
+    "title": "Build the independent Python reference verifier (vvp-verify-py)",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "partial",
+    "implementationStatus": "verified",
+    "location": "verifier/vvp-verify-py/vvp_verify.py",
+    "dependencies": [
+      11
+    ],
+    "testEvidence": "CI job cross-verify runs verifier/vvp-verify-py/vvp_verify.py on seven transcripts produced by reference/src/demo.ts: plurality, ranked, mixnet-irv, rla-export, everlasting-trail, selene, and tw-shuffle. No Python negative-fixture suite for the four named insider attacks is in the tree.",
+    "securityAssumptions": "The Python verifier recomputes the transcript with libsodium and does not import the TypeScript engine; passing CI does not add the missing negative fixtures.",
+    "notes": "statusDoc stays partial: CRYPTO_SPEC.md now exists, but the four named attack fixtures and any ElectionGuard check do not. Positive cross-checks are what verified refers to."
+  },
+  {
+    "number": 24,
+    "title": "Cross-verify a transcript under Rust core, Python verifier, AND ElectionGuard",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": ".github/workflows/ci.yml",
+    "dependencies": [
+      11,
+      22,
+      23
+    ],
+    "testEvidence": "CI cross-verifies TypeScript transcripts with verifier/vvp-verify-py/vvp_verify.py only. No Rust verifier and no ElectionGuard verifier or vectors are in 783bf078.",
+    "securityAssumptions": "Agreement between the TypeScript reference and the Python verifier is not a third-implementation check and is not ElectionGuard compatibility.",
+    "notes": "ElectionGuard interop is not started. Do not call the ristretto reference ElectionGuard-compatible. Not verified because the issue requires three verifiers."
+  },
+  {
+    "number": 25,
+    "title": "Generate and publish ElectionGuard-compatible test vectors",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      11
+    ],
+    "testEvidence": "No ElectionGuard vectors, fixtures, or interop directory are in 783bf078.",
+    "securityAssumptions": "There is no published vector set an ElectionGuard verifier could accept, and the ristretto stack is not that format.",
+    "notes": "ElectionGuard vector interop is not started."
+  },
+  {
+    "number": 26,
+    "title": "Add fuzzing/property tests for proof soundness in Rust",
+    "githubState": "open",
+    "milestone": "M1",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      17,
+      18
+    ],
+    "testEvidence": "No cargo-fuzz target, proptest, or other property harness is in 783bf078. reference/src/selftest.ts is a fixed smoke test, not this issue.",
+    "securityAssumptions": "Soundness outside the hand-written self-test cases is untested; there is no fuzzer to close that gap.",
+    "notes": "The self-test must not be counted as the Rust fuzz suite."
+  },
+  {
+    "number": 27,
+    "title": "Define the ElectionManifest schema (Zod) and TypeScript types",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "reference-done",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "testEvidence": "No Zod schema and no packages/kernel manifest are in 783bf078. Elections are constructed in code.",
+    "securityAssumptions": "Nothing validates a declarative manifest, so an ill-formed contest is not rejected by a schema.",
+    "notes": "STATUS reference-done means imperative setup only. The named kernel artifact is not started, and kernel packages are not marked implemented."
+  },
+  {
+    "number": 28,
+    "title": "Define the five typed ports (IdentityProvider, AnonymityLayer, TallyingScheme, BulletinBoard, Auditor)",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "reference-done",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      22,
+      27
+    ],
+    "testEvidence": "No port interfaces or packages/kernel are in 783bf078. Roles exist only as concrete reference modules.",
+    "securityAssumptions": "There is no typed seam, so an adapter cannot be substituted without editing call sites.",
+    "notes": "Kernel ports are not marked implemented."
+  },
+  {
+    "number": 29,
+    "title": "Implement the phase orchestrator (XState) for the election lifecycle",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "reference-done",
+    "implementationStatus": "implemented",
+    "location": "reference/src/demo.ts",
+    "dependencies": [
+      28
+    ],
+    "testEvidence": "reference/src/demo.ts runs the lifecycle imperatively. CI runs npm run demo to emit transcripts. No XState machine and no phase-guard tests are in the tree.",
+    "securityAssumptions": "Phase order is whatever the script does; nothing rejects a skipped phase.",
+    "notes": "Not the production orchestrator. Not verified, because CI does not assert a state machine."
+  },
+  {
+    "number": 30,
+    "title": "Implement the in-memory BulletinBoard adapter",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/bulletin.ts",
+    "dependencies": [
+      28
+    ],
+    "testEvidence": "reference/src/bulletin.ts append/root is locked by selftest.ts section 21 against the CVE-2012-2459 odd-node collision. getSignedRoot, proveInclusion, freeze, and getEntries are not implemented.",
+    "securityAssumptions": "The root commits to the ordered ballot bytes under an RFC-6962-style hash; it is not a signed tree head and it has no inclusion-proof API.",
+    "notes": "Verified only for the Merkle root behavior the self-test covers. The production adapter package is absent."
+  },
+  {
+    "number": 31,
+    "title": "Implement the postgres-log BulletinBoard adapter (default)",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      28,
+      30
+    ],
+    "testEvidence": "No Postgres dependency, SQL, or transparency-log service is in 783bf078.",
+    "securityAssumptions": "There is no durable board, so a restart drops the only board, which is the in-memory reference object.",
+    "notes": "Named production adapter is absent."
+  },
+  {
+    "number": 32,
+    "title": "Build the BulletinBoard conformance test suite",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      30,
+      31
+    ],
+    "testEvidence": "No board conformance suite is in 783bf078. The Merkle self-test is not a multi-adapter suite.",
+    "securityAssumptions": "Byte-identical behavior across boards is not tested because the second adapter does not exist.",
+    "notes": "Depends on adapters that are not in this commit."
+  },
+  {
+    "number": 33,
+    "title": "Wire the kernel to run an election byte-identically across boards (M2 DoD)",
+    "githubState": "open",
+    "milestone": "M2",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      29,
+      30,
+      31,
+      32
+    ],
+    "testEvidence": "No kernel and no second board are in 783bf078, so no byte-identical cross-board run exists.",
+    "securityAssumptions": "A single in-memory reference run cannot support a claim of board interchangeability.",
+    "notes": "M2 definition of done is not met."
+  },
+  {
+    "number": 34,
+    "title": "Implement the Belenios-style registrar (credential issuance, identity separated)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/registrar.ts",
+    "dependencies": [
+      3,
+      7
+    ],
+    "testEvidence": "reference/src/registrar.ts roll separation is checked in selftest.ts section 13, including rejection of an unregistered credential. No registrar service is in 783bf078.",
+    "securityAssumptions": "The reference registrar publishes an identity-free roll but stores full keypairs at issuance, so it does not yet provide the either-honest Belenios split.",
+    "notes": "Issue body also depends on M1 signature crypto, which has no dedicated issue number. Verified for the reference module only."
+  },
+  {
+    "number": 35,
+    "title": "Implement the casting service: signed ballots + nullifier spent-set",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/election.ts",
+    "dependencies": [
+      21,
+      30,
+      34
+    ],
+    "testEvidence": "reference/src/election.ts and reference/src/verify.ts check signatures, the roll, and single-use nullifiers. selftest.ts sections 8 and 13 and the CI plurality transcript cover that path. No casting service or receipt endpoint is in the tree.",
+    "securityAssumptions": "A ballot counts only if its credential signature verifies and the credential is on the roll once; there is no networked service enforcing that.",
+    "notes": "Verified for the in-process reference path only."
+  },
+  {
+    "number": 36,
+    "title": "Build the cast-or-challenge voter app (Next.js 15 + React 19 + WASM crypto)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "reference-done",
+    "implementationStatus": "implemented",
+    "location": "playground/",
+    "dependencies": [
+      20,
+      22,
+      35
+    ],
+    "testEvidence": "playground/ is a Vite React client over the TypeScript reference. CI typechecks and builds it. There is no Next.js app and no WASM crypto.",
+    "securityAssumptions": "The playground page runs the reference crypto in the browser; a hostile hosting page is outside that model, and this is not a production voter app.",
+    "notes": "Production app is not marked implemented. The location is the playground stand-in only. Not verified: CI does not exercise the UI."
+  },
+  {
+    "number": 37,
+    "title": "Implement k-of-n Pedersen DKG threshold tally pipeline",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/threshold.ts",
+    "dependencies": [
+      18,
+      19
+    ],
+    "testEvidence": "Any k of n reference shares decrypt in selftest.ts section 10, and CI verifies a 5-of-3-style plurality transcript from reference/src/demo.ts. No crates/vvp-tally is in 783bf078.",
+    "securityAssumptions": "The tally reveals only the homomorphic total when k shares verify; the simulated dealer still held the polynomial at setup.",
+    "notes": "Verified for the reference pipeline, not a production tally crate."
+  },
+  {
+    "number": 38,
+    "title": "Run a club-style election end to end and verify from the transcript (M3 DoD)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/demo.ts",
+    "dependencies": [
+      34,
+      35,
+      36,
+      37
+    ],
+    "testEvidence": "CI produces reference/out/transcript.json via reference/src/demo.ts and re-verifies it with the TypeScript CLI and verifier/vvp-verify-py/vvp_verify.py. No production services back that run.",
+    "securityAssumptions": "The checked election is synthetic: credentials, ballots, and trustees are created in one process, so it is not evidence about deployed operators.",
+    "notes": "Reference definition of done only. The voter app and services named in the dependencies are not in this commit."
+  },
+  {
+    "number": 39,
+    "title": "Build the admin/operator console (create election, pick adapters and strategy)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      27,
+      28,
+      30
+    ],
+    "testEvidence": "No apps/admin is in 783bf078. Playground copy is not an operator console.",
+    "securityAssumptions": "Election setup is not an authenticated administrative action because no console exists.",
+    "notes": "Production app is absent."
+  },
+  {
+    "number": 40,
+    "title": "Implement the coordinator lifecycle control plane",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      29,
+      37
+    ],
+    "testEvidence": "No packages/coordinator and no persisted lifecycle state are in 783bf078.",
+    "securityAssumptions": "There is no control plane whose honesty or compromise would change the election.",
+    "notes": "Not started."
+  },
+  {
+    "number": 41,
+    "title": "Voter-facing transcript explorer / public verification page",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      11,
+      36
+    ],
+    "testEvidence": "No browse, download, or tracker-lookup page is in 783bf078. Third parties use reference/src/verify-cli.ts locally.",
+    "securityAssumptions": "Public verification requires running the CLI on a transcript file; there is no hosted page to trust or distrust.",
+    "notes": "Not started."
+  },
+  {
+    "number": 42,
+    "title": "Specify the VVPAT paper-ballot record and chain-of-custody (polling-place)",
+    "githubState": "open",
+    "milestone": "M4",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": "docs/PAPER_RLA_PROFILE.md",
+    "dependencies": [
+      6,
+      38
+    ],
+    "testEvidence": "docs/PAPER_RLA_PROFILE.md and ADR-0004/ADR-0009 describe the paper record. No ballot-layout spec, custody checklist, or enforced manifest schema is in the tree.",
+    "securityAssumptions": "Paper is described as the legal record, but nothing in this commit checks a physical chain of custody.",
+    "notes": "Partial specification only."
+  },
+  {
+    "number": 43,
+    "title": "Integrate risk-limiting audit tooling (ballot-polling + comparison)",
+    "githubState": "open",
+    "milestone": "M4",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/rla.ts",
+    "dependencies": [
+      42
+    ],
+    "testEvidence": "reference/src/rla.ts manifest export and illustrative BRAVO are checked in selftest.ts section 22. CI re-verifies reference/out/rla-export.json with the Python verifier. Arlo and SHANGRLA are not in the tree. Comparison audits are not implemented.",
+    "securityAssumptions": "The illustrative BRAVO consumes reported totals, not per-ballot cast-vote records, and it is not an integration with an external RLA tool.",
+    "notes": "Verified for the in-repo illustrative audit only. Not an Arlo or SHANGRLA integration."
+  },
+  {
+    "number": 44,
+    "title": "Demonstrate RLA catches an injected endpoint vote-flip (M4 DoD)",
+    "githubState": "open",
+    "milestone": "M4",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": "reference/src/rla.ts",
+    "dependencies": [
+      42,
+      43
+    ],
+    "testEvidence": "selftest.ts section 22 checks an illustrative outcome-swap: reported totals 40-20 confirm when paper agrees and do not confirm when paper is flipped. It is not a per-ballot subset injection, and Arlo/SHANGRLA are absent. CI covers the rla-export transcript, not this audit scenario by itself.",
+    "securityAssumptions": "An outcome-level BRAVO disagreement is not a demonstration that a real risk-limiting audit catches a device that shows one choice and records another.",
+    "notes": "Not verified. STATUS kept this partial because the acceptance test is unmet."
+  },
+  {
+    "number": 45,
+    "title": "Implement gasless EIP-712 signed-vote VoteTransport (governance profile)",
+    "githubState": "open",
+    "milestone": "M5",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      28,
+      31
+    ],
+    "testEvidence": "No EIP-712, VoteTransport, or packages/transport code is in 783bf078.",
+    "securityAssumptions": "Governance signatures are not verified because no transport exists.",
+    "notes": "Not started."
+  },
+  {
+    "number": 46,
+    "title": "Implement pluggable voting-power strategies at a frozen snapshot",
+    "githubState": "open",
+    "milestone": "M5",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      45
+    ],
+    "testEvidence": "The reference is one credential, one vote. No token, NFT, quadratic, delegation, or snapshot strategy is in the tree.",
+    "securityAssumptions": "Voting power is one issued credential; there is no frozen on-chain snapshot to weight it.",
+    "notes": "Not started."
+  },
+  {
+    "number": 47,
+    "title": "Add optional trustless optimistic settlement (oSnap/SafeSnap) with dispute window",
+    "githubState": "open",
+    "milestone": "M5",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      45,
+      46
+    ],
+    "testEvidence": "No Solidity, Foundry, or contracts/ tree is in 783bf078.",
+    "securityAssumptions": "Nothing settles on a dispute window or timelock because no settlement contracts exist.",
+    "notes": "Not started."
+  },
+  {
+    "number": 48,
+    "title": "Run a gasless DAO proposal that settles trustlessly (M5 DoD)",
+    "githubState": "open",
+    "milestone": "M5",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      45,
+      46,
+      47
+    ],
+    "testEvidence": "No governance profile demo or transcript is in 783bf078.",
+    "securityAssumptions": "A DAO proposal cannot be independently re-derived because no governance election is implemented.",
+    "notes": "M5 definition of done is not met."
+  },
+  {
+    "number": 49,
+    "title": "Implement the Terelius-Wikstrom verifiable mixnet (ranked / write-in)",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/mixnet-tw.ts",
+    "dependencies": [
+      15,
+      16,
+      17,
+      18
+    ],
+    "testEvidence": "EXPERIMENTAL reference/src/mixnet-tw.ts is checked in selftest.ts section 26 and CI re-verifies reference/out/tw-shuffle.json with the Python verifier. The default shuffle is reference/src/mixnet.ts (Sako-Kilian), also self-tested. No crates/vvp-mixnet and no Verificatum are in the tree.",
+    "securityAssumptions": "The Terelius-Wikström proof is opt-in, unaudited, and not the default; a bug in it would be a soundness failure, which is why ADR-0012 keeps it experimental.",
+    "notes": "Verified for the reference shuffle only. Not a production or audited mixnet. Issue body said depends on the M1 crypto core; mapped to #15-#18."
+  },
+  {
+    "number": 50,
+    "title": "Implement optional coercion-resistant tiers (Selene, MACI/Semaphore, JCJ/Civitas)",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": "reference/src/selene.ts",
+    "dependencies": [
+      15,
+      28
+    ],
+    "testEvidence": "Selene in reference/src/selene.ts is checked in selftest.ts section 25 and CI re-verifies reference/out/selene.json. No circuits/, MACI, Semaphore, or JCJ/Civitas code is in the tree, and there is no ElectionManifest tier switch.",
+    "securityAssumptions": "Selene trackers are coercion mitigation, not resistance, and the reference assigner learns the tracker-to-voter mapping.",
+    "notes": "Not verified for the whole issue. MACI, Semaphore, and JCJ are not started."
+  },
+  {
+    "number": 51,
+    "title": "Implement anchor adapters (anchor-evm, anchor-cosmos, anchor-bitcoin) for signed roots only",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      4,
+      5,
+      32
+    ],
+    "testEvidence": "No anchor-evm, anchor-cosmos, or anchor-bitcoin package is in 783bf078. reference/src/anchorlog.ts is an in-memory hash chain tested in selftest.ts section 23 and is not one of those adapters.",
+    "securityAssumptions": "The tested log stores signed root commitments behind an allowlist and must not be described as an EVM, Cosmos, or Bitcoin anchor.",
+    "notes": "Named chain adapters are not started."
+  },
+  {
+    "number": 52,
+    "title": "Demonstrate parallel anchoring to Postgres + IPFS + permissioned BFT with identical verification (M6 DoD)",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      51
+    ],
+    "testEvidence": "No Postgres, IPFS, or BFT backends are in 783bf078. The issue also names an object-store adapter that has no issue number.",
+    "securityAssumptions": "Identical verification across three anchors is not a claim this commit can make.",
+    "notes": "M6 definition of done is not met."
+  },
+  {
+    "number": 53,
+    "title": "Build the adversary lab demonstrating why the original concept fails",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "reference-done",
+    "implementationStatus": "verified",
+    "location": "reference/src/demo.ts",
+    "dependencies": [
+      23,
+      28
+    ],
+    "testEvidence": "reference/src/demo.ts narrates insider failures and reference/src/selftest.ts asserts malformed transcripts, bad rolls, mutated proofs, and sub-threshold decryption. CI runs both the self-test and the demo. No apps/lab UI is in the tree.",
+    "securityAssumptions": "The catches are in-process reference checks of specific cheats; they are not a red team and not a deployed lab.",
+    "notes": "Verified for those reference assertions only. The production lab app is absent and is not marked implemented."
+  },
+  {
+    "number": 54,
+    "title": "Commission external cryptographic review and red-team",
+    "githubState": "open",
+    "milestone": "M7",
+    "statusDoc": "not-started",
+    "implementationStatus": "externally-blocked",
+    "location": "",
+    "dependencies": [
+      24,
+      33,
+      38
+    ],
+    "testEvidence": "docs/CRYPTO_REVIEW.md records internal review rounds only. No external report is in the tree. M1-M3 are not feature-complete, so the stated dependency is also unmet.",
+    "securityAssumptions": "Internal self-tests and review notes are not an independent cryptographic review or a red team.",
+    "notes": "Externally blocked on commissioning an outside reviewer. Dependencies compress 'M1-M3 feature-complete' to the milestone DoD issues #24, #33, and #38."
+  },
+  {
+    "number": 55,
+    "title": "Produce signed, reproducible release builds",
+    "githubState": "open",
+    "milestone": "M7",
+    "statusDoc": "not-started",
+    "implementationStatus": "externally-blocked",
+    "location": "",
+    "dependencies": [
+      12,
+      57
+    ],
+    "testEvidence": "No release signing, SLSA provenance, checksums, or git tags are in 783bf078.",
+    "securityAssumptions": "A clone of main is not a signed release, and nothing in the tree can be rebuilt to a published artifact identity.",
+    "notes": "Externally blocked as a release-process deliverable. The lighter SemVer ticket is #68 and is not started."
+  },
+  {
+    "number": 56,
+    "title": "Run a low-stakes pilot election (club or DAO) - explicitly not a binding public election",
+    "githubState": "open",
+    "milestone": "M7",
+    "statusDoc": "not-started",
+    "implementationStatus": "externally-blocked",
+    "location": "",
+    "dependencies": [
+      54,
+      55
+    ],
+    "testEvidence": "Only synthetic elections in reference/src/demo.ts exist. No pilot transcript or write-up is in the tree.",
+    "securityAssumptions": "Demo voters are generated in-process; they are not evidence about a real club or DAO election.",
+    "notes": "Externally blocked on a real pilot organization. Explicitly not a binding public election."
+  },
+  {
+    "number": 57,
+    "title": "Write the docker-compose for the full self-hostable stack",
+    "githubState": "open",
+    "milestone": "M7",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      31,
+      34,
+      35,
+      36,
+      39
+    ],
+    "testEvidence": "No Dockerfile or compose file is in 783bf078, and the services it would start are absent.",
+    "securityAssumptions": "This commit cannot be self-hosted as a service stack; only the reference CLI and playground can be run.",
+    "notes": "Not started."
+  },
+  {
+    "number": 58,
+    "title": "Interactive lifecycle dashboard (role-based, end-to-end walkthrough)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": "playground/src/Walkthrough.tsx",
+    "dependencies": [
+      34
+    ],
+    "testEvidence": "playground/src/Walkthrough.tsx is included in the CI playground build. It does not implement role lanes, QR codes, a sub-quorum cheat, or a live dual-verifier view.",
+    "securityAssumptions": "The walkthrough shows the reference engine; it does not separate registrar and casting hosts, so the on-screen privacy story is not the Belenios split.",
+    "notes": "Partial UI only. Not verified."
+  },
+  {
+    "number": 59,
+    "title": "Hierarchical, tagged multi-contest ballots (parent → drill-down)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "partial",
+    "implementationStatus": "verified",
+    "location": "reference/src/structured.ts",
+    "dependencies": [],
+    "testEvidence": "reference/src/structured.ts composition checks are in selftest.ts section 14, which CI runs: omitted, duplicated, and relabeled contests are rejected, as is cross-contest replay. The playground drill-down tab is only built, not behavior-tested. No production multi-contest kernel, per-contest credentials, or admin authoring UI is in the tree.",
+    "securityAssumptions": "Each leaf is its own transcript bound to contest context; the same credential can still be seen to have voted in more than one contest.",
+    "notes": "Verified for the reference v1 only. statusDoc stays partial because the production follow-ups are open."
+  },
+  {
+    "number": 65,
+    "title": "Fix stale live-demo / GitHub Pages link after the repo rename",
+    "githubState": "closed",
+    "milestone": null,
+    "statusDoc": "done",
+    "implementationStatus": "verified",
+    "location": "README.md",
+    "dependencies": [],
+    "testEvidence": "README.md links to https://nimdy.github.io/Verifiable-Voting-Platform/. .github/workflows/pages.yml builds playground/ and uploads a Pages artifact. This baseline does not re-fetch the live URL.",
+    "securityAssumptions": "The Pages site serves the playground build of the reference; it is not a production election host.",
+    "notes": "No milestone on GitHub. statusDoc done and implementationStatus verified per the baseline rules."
+  },
+  {
+    "number": 66,
+    "title": "E2E test the paper + RLA hybrid: anchor → manifest → Arlo/SHANGRLA export round-trip",
+    "githubState": "open",
+    "milestone": "M4",
+    "statusDoc": "partial",
+    "implementationStatus": "implemented",
+    "location": "reference/src/rla.ts",
+    "dependencies": [
+      42,
+      43,
+      44
+    ],
+    "testEvidence": "CI re-verifies reference/out/rla-export.json with the TypeScript CLI and the Python verifier, and selftest.ts checks the Arlo CSV header helper. VotingWorks Arlo and SHANGRLA are not vendored and do not consume the export.",
+    "securityAssumptions": "A secret-ballot export of totals can be re-verified in-repo; that does not show an external audit tool reconciled a sample.",
+    "notes": "In-repo round-trip only. External-tool consumption is not started. Dependencies are the related issues named in the body."
+  },
+  {
+    "number": 67,
+    "title": "Write a \"Getting Started for Deployers\" operator guide (beyond the playground)",
+    "githubState": "open",
+    "milestone": "M3",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      38,
+      57
+    ],
+    "testEvidence": "docs/DEPLOYERS.md is not in 783bf078.",
+    "securityAssumptions": "There is no operator guide whose steps could be followed into a false sense that the stack is deployable.",
+    "notes": "Blocked on the docker stack as well as on the missing document."
+  },
+  {
+    "number": 68,
+    "title": "Adopt SemVer + a CHANGELOG and cut the first tagged 0.x pre-release",
+    "githubState": "open",
+    "milestone": "M7",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [],
+    "testEvidence": "No CHANGELOG.md and no git tag are in 783bf078. reference/package.json version 0.0.1 is not a published release.",
+    "securityAssumptions": "Nothing has a release identity, so consumers cannot pin a reviewed pre-release of this commit.",
+    "notes": "Complements #55 but is not the signed-release ticket. Not externally blocked."
+  },
+  {
+    "number": 69,
+    "title": "Productionize everlasting / post-quantum PRIVACY (ADR-0010): port commitment-trail to Rust core + external NIZK review",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      15,
+      37,
+      54
+    ],
+    "testEvidence": "The Rust port and an external NIZK review are not in 783bf078. reference/src/everlasting.ts is separately checked in selftest.ts section 24 and CI kind everlasting-trail; that does not satisfy this issue.",
+    "securityAssumptions": "The reference trail is perfectly hiding and only computationally binding; integrity of the proofs remains a discrete-log assumption.",
+    "notes": "Do not mark the existing TypeScript trail as this productionization. No Rust port is in this commit."
+  },
+  {
+    "number": 70,
+    "title": "Research spike: post-quantum INTEGRITY options (distinct from the privacy already shipped)",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [],
+    "testEvidence": "No PQ-integrity ADR or spike note is in 783bf078. ADR-0010 covers privacy only.",
+    "securityAssumptions": "Proof soundness is still discrete-log; no post-quantum integrity construction has been chosen.",
+    "notes": "Research ticket with no artifact, so not research-only. Pairs with ADR-0010 and #69 without a hard dependency."
+  },
+  {
+    "number": 71,
+    "title": "Research spike: machine-checked / formally-verified proofs for the crypto core",
+    "githubState": "open",
+    "milestone": "M7",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      26,
+      54
+    ],
+    "testEvidence": "No Coq, Lean, F*, EasyCrypt, hax, or ProVerif artifact is in 783bf078.",
+    "securityAssumptions": "No machine-checked proof backs the Fiat-Shamir transcript or the shuffle; the self-test is empirical.",
+    "notes": "Research ticket with no artifact, so not research-only."
+  },
+  {
+    "number": 72,
+    "title": "Distributed / threshold Selene tracker assignment (remove the trusted tracker-assigner)",
+    "githubState": "open",
+    "milestone": "M6",
+    "statusDoc": "not-started",
+    "implementationStatus": "not-started",
+    "location": "",
+    "dependencies": [
+      37,
+      50
+    ],
+    "testEvidence": "Tracker assignment in reference/src/selene.ts is centralized. No distributed assignment transcript is in 783bf078.",
+    "securityAssumptions": "Whoever assigns Selene trackers in the reference learns the tracker-to-voter map and could use it to coerce.",
+    "notes": "Follow-up to #50. The shipped centralized Selene path is not this issue."
+  }
+]

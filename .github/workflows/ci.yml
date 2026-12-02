@@ -78,3 +78,53 @@ jobs:
         run: python verifier/vvp-verify-py/vvp_verify.py reference/out/selene.json
       - name: Independently verify the Terelius-Wikstrom O(N) shuffle transcript (Python/libsodium)
         run: python verifier/vvp-verify-py/vvp_verify.py reference/out/tw-shuffle.json
+
+  host:
+    name: Election host qualification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y libsodium23
+      - run: python3 -m venv verifier/.venv && verifier/.venv/bin/pip install pysodium
+      - run: npm install
+        working-directory: reference
+      - run: npm install && npm test
+        working-directory: packages/host
+
+  crypto:
+    name: Rust profile vvp-ristretto-1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path crates/vvp-crypto/Cargo.toml
+
+  research:
+    name: Standalone research package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: packages/research
+
+  platform:
+    name: Platform typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: reference
+      - run: npm install && npm run typecheck && npm test
+        working-directory: apps/platform

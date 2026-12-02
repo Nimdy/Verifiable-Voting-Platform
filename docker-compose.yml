@@ -1,0 +1,22 @@
+# The host listens on 8787. Postgres is present for operators who later point a
+# deployment at it. The qualified board in 0.1.0 is the SQLite file in VVP_DATA.
+# Compose itself was not executed here: docker was not installed.
+services:
+  host:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      VVP_DATA: /var/lib/vvp
+      VVP_PORT: "8787"
+    volumes:
+      - vvp-data:/var/lib/vvp
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: vvp
+      POSTGRES_PASSWORD: vvp
+      POSTGRES_DB: vvp
+    # Not wired into the host. The postgres-log adapter is not the qualified board.
+volumes:
+  vvp-data:
