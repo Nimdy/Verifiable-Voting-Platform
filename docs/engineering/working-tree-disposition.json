@@ -275,7 +275,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal. 2026-12-02: the registrar database and the casting path still run in the host process. That is not Belenios process separation."
+      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal. 2026-12-02: a new election keeps the roster and the roll-signing key in a registrar process. Casting checks that signature and rejects a rewritten roll. The host still holds the registrar bearer and still accepts ballots, so this is not Belenios process separation."
     },
     {
       "number": 35,
@@ -283,7 +283,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close. The acceptance signature for a new election is produced by a signer process. The host does not store that signing secret. Registrar and casting remain in the host."
+      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close. The acceptance signature for a new election is produced by a signer process. The host does not store that signing secret. Casting checks the registrar's signed roll. The host still accepts ballots."
     },
     {
       "number": 36,

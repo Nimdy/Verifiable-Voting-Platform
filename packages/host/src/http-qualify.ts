@@ -100,7 +100,7 @@ try {
     });
   }
 
-  const registrar = readFileSync(path.join(dir, id, 'registrar.sqlite')).toString('latin1');
+  const registrar = readFileSync(path.join(dir, id, 'registrar', 'registrar.sqlite')).toString('latin1');
   check('registrar file has no credential secret', () => {
     for (const c of creds) assert.equal(registrar.includes(c.secret.toString(10)), false);
   });

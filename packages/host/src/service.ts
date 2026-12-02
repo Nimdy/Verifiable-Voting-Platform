@@ -1,9 +1,11 @@
 // Election host. Casting accepts only a signed ciphertext ballot. It does not
 // take a plaintext choice. Trustee shares stay in separate trustee processes.
-// New elections keep the board signing secret in a signer process. This
-// process holds the coordinator key and a bearer token that can ask the signer
-// to sign an acceptance or a board root. It does not store that signing secret.
-// Registrar and casting still run here. On one machine these processes share a kernel.
+// New elections keep the board signing secret in a signer process and the
+// roster in a registrar process. This process holds the coordinator key, the
+// signer bearer, and the registrar bearer. It still accepts ballots. It does
+// not store the signing secret or the registrar key. A host that holds both
+// bearers can still request enrollment and record a ballot. On one machine
+// these processes share a kernel.
 
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
@@ -39,6 +41,8 @@ import {
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
 import { DurableBoard, conflictingHistory, type ExternalSigner, type SignedRoot } from './board.ts';
 import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
+import { ensureRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder } from './remote-registrar.ts';
+import { verifyRoll, type RollVoter } from './roll-signature.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
 
 const ContestNode = z.object({
@@ -295,6 +299,7 @@ export class ElectionHost {
     this.sessions.set(id, session.live);
     try {
       const external = ensureSigner(dir);
+      ensureRegistrar(dir);
       const board = new DurableBoard(path.join(dir, 'board.sqlite'), external);
       board.setMeta('contest', m.contest);
       board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
@@ -310,9 +315,6 @@ export class ElectionHost {
       board.setMeta('roll', '[]');
       board.setMeta('pending', '[]');
       board.setMeta('weights', '{}');
-      const reg = new DatabaseSync(path.join(dir, 'registrar.sqlite'));
-      reg.exec('CREATE TABLE voters (voter_id TEXT PRIMARY KEY, pickup_hash TEXT NOT NULL, credential_pub TEXT)');
-      reg.close();
       if (m.spec) {
         const leavesDir = path.join(dir, 'leaves');
         mkdirSync(leavesDir, { recursive: true });
@@ -331,6 +333,7 @@ export class ElectionHost {
       await stopLive(session.live);
       this.sessions.delete(id);
       stopSigner(dir);
+      stopRegistrar(dir);
       throw err;
     }
     return this.public(id);
@@ -342,6 +345,7 @@ export class ElectionHost {
     this.sessions.clear();
     await stopLive(running);
     stopSignersUnder(this.dataDir);
+    stopRegistrarsUnder(this.dataDir);
   }
 
   /** Kill the live trustees for one election without retiring them, so a later tally restarts them. */
@@ -458,12 +462,21 @@ export class ElectionHost {
       const from = board.getMeta('phase') as Phase;
       assertTransition(from, to);
       if (to === 'opening') {
-        const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
-        const rows = reg.prepare('SELECT credential_pub FROM voters').all() as { credential_pub: string | null }[];
-        reg.close();
-        const pubs = rows.map((r) => r.credential_pub).filter((p): p is string => !!p);
-        if (pubs.length < 1) throw new Error('registration is empty');
-        board.setMeta('roll', JSON.stringify(pubs));
+        if (this.usesRegistrarProcess(id)) {
+          const frozen = registrarFreeze(this.dir(id));
+          if (!verifyRoll(frozen.voters, frozen.pubs, frozen.sigHex, frozen.registrarPubHex)) throw new Error('registrar signature rejected');
+          board.setMeta('roll', JSON.stringify(frozen.pubs));
+          board.setMeta('rollVoters', JSON.stringify(frozen.voters));
+          board.setMeta('rollSig', frozen.sigHex);
+          board.setMeta('registrarPub', frozen.registrarPubHex);
+        } else {
+          const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
+          const rows = reg.prepare('SELECT credential_pub FROM voters').all() as { credential_pub: string | null }[];
+          reg.close();
+          const pubs = rows.map((r) => r.credential_pub).filter((p): p is string => !!p);
+          if (pubs.length < 1) throw new Error('registration is empty');
+          board.setMeta('roll', JSON.stringify(pubs));
+        }
       }
       if (to === 'closed' && board.getMeta('profile') !== 'governance') {
         const spec = this.specOf(board);
@@ -523,11 +536,14 @@ export class ElectionHost {
       throw new Error('roster is only accepted during registration');
     }
     board.close();
+    for (const voterId of voterIds) {
+      if (!/^[A-Za-z0-9._:-]{1,64}$/.test(voterId)) throw new Error(`bad voter id ${voterId}`);
+    }
+    if (this.usesRegistrarProcess(id)) return registrarEnroll(this.dir(id), voterIds);
     const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
     const out: { voterId: string; pickupToken: string }[] = [];
     const ins = reg.prepare('INSERT INTO voters (voter_id, pickup_hash) VALUES (?, ?)');
     for (const voterId of voterIds) {
-      if (!/^[A-Za-z0-9._:-]{1,64}$/.test(voterId)) throw new Error(`bad voter id ${voterId}`);
       const token = randomBytes(16).toString('hex');
       ins.run(voterId, sha256hex(token));
       out.push({ voterId, pickupToken: token });
@@ -542,6 +558,7 @@ export class ElectionHost {
     board.close();
     if (phase !== 'registration') throw new Error('credentials are claimed during registration');
     const canonicalPub = pointToHex(pt(credentialPub));
+    if (this.usesRegistrarProcess(id)) return registrarClaim(this.dir(id), voterId, pickupToken, canonicalPub);
     const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
     const row = reg.prepare('SELECT pickup_hash, credential_pub FROM voters WHERE voter_id = ?').get(voterId) as { pickup_hash: string; credential_pub: string | null } | undefined;
     if (!row) { reg.close(); throw new Error('unknown voter'); }
@@ -552,6 +569,32 @@ export class ElectionHost {
     reg.prepare('UPDATE voters SET credential_pub = ? WHERE voter_id = ?').run(canonicalPub, voterId);
     reg.close();
     return { credentialPub: canonicalPub };
+  }
+
+  /** A new election has a registrar key. An older election keeps the roster sqlite in the election directory. */
+  private usesRegistrarProcess(id: string): boolean {
+    if (existsSync(path.join(this.dir(id), 'registrar', 'registrar.key'))) return true;
+    return !existsSync(path.join(this.dir(id), 'registrar.sqlite'));
+  }
+
+  private credentialRoll(id: string, board: DurableBoard): Set<string> {
+    const pubs = JSON.parse(board.getMeta('roll') ?? '[]') as string[];
+    if (!this.usesRegistrarProcess(id)) return new Set(pubs);
+    const voters = JSON.parse(board.getMeta('rollVoters') ?? '[]') as RollVoter[];
+    if (!verifyRoll(voters, pubs, board.getMeta('rollSig') ?? '', board.getMeta('registrarPub') ?? '')) {
+      throw new Error('registrar signature rejected');
+    }
+    return new Set(pubs);
+  }
+
+  private legacyVoters(id: string): Map<string, string> {
+    const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
+    try {
+      const rows = reg.prepare('SELECT voter_id AS voterId, credential_pub AS credentialPub FROM voters').all() as { voterId: string; credentialPub: string | null }[];
+      return new Map(rows.filter((row) => row.credentialPub).map((row) => [row.voterId, row.credentialPub!]));
+    } finally {
+      reg.close();
+    }
   }
 
   roll(id: string): string[] {
@@ -596,7 +639,7 @@ export class ElectionHost {
       if (sel.enc.length !== candidates.length) throw new Error('ballot width does not match the candidate list');
       const ballotId = ballotIdOf(sel.enc);
       if (target.isSpoiled(ballotId)) throw new Error('this prepared ballot was challenged and cannot be cast');
-      const roll = new Set(JSON.parse(board.getMeta('roll')!) as string[]);
+      const roll = this.credentialRoll(id, board);
       const pubHex = pointToHex(pub);
       if (!roll.has(pubHex)) throw new Error('credential is not on the frozen roll');
       const pk = pt(board.getMeta('publicKey')!);
@@ -640,7 +683,7 @@ export class ElectionHost {
       }
       const ballotId = ballotIdOf(ranked.ballot.matrix.flat());
       if (board.isSpoiled(ballotId)) throw new Error('this prepared ballot was challenged and cannot be cast');
-      const roll = new Set(JSON.parse(board.getMeta('roll')!) as string[]);
+      const roll = this.credentialRoll(id, board);
       const pubHex = pointToHex(ranked.pub);
       if (!roll.has(pubHex)) throw new Error('credential is not on the frozen roll');
       const pk = pt(board.getMeta('publicKey')!);
@@ -902,10 +945,18 @@ export class ElectionHost {
       if (board.getMeta('phase') !== 'casting') throw new Error('governance votes are accepted only during casting');
       const candidates = JSON.parse(board.getMeta('candidates')!) as string[];
       if (!Number.isInteger(choice) || choice < 0 || choice >= candidates.length) throw new Error('choice out of range');
-      const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
-      const row = reg.prepare('SELECT credential_pub FROM voters WHERE voter_id = ?').get(voterId) as { credential_pub: string | null } | undefined;
-      reg.close();
-      if (!row?.credential_pub || row.credential_pub !== pointToHex(pub)) throw new Error('voter credential does not match the roll');
+      const voters = this.usesRegistrarProcess(id)
+        ? new Map((JSON.parse(board.getMeta('rollVoters') ?? '[]') as RollVoter[]).map((row) => [row.voterId, row.credentialPub]))
+        : this.legacyVoters(id);
+      if (this.usesRegistrarProcess(id)) {
+        const pubs = JSON.parse(board.getMeta('roll') ?? '[]') as string[];
+        const signed = JSON.parse(board.getMeta('rollVoters') ?? '[]') as RollVoter[];
+        if (!verifyRoll(signed, pubs, board.getMeta('rollSig') ?? '', board.getMeta('registrarPub') ?? '')) {
+          throw new Error('registrar signature rejected');
+        }
+      }
+      const expected = voters.get(voterId);
+      if (!expected || expected !== pointToHex(pub)) throw new Error('voter credential does not match the roll');
       const msg = utf8ToBytes(`vvp-gov-v1|${id}|${board.getMeta('contest')}|${choice}`);
       if (!verifySig(pub, msg, sig)) throw new Error('governance signature rejected');
       const used = board.getMeta('gov-used') ?? '';

@@ -111,6 +111,12 @@ Chromium at 1280×900 created that method from the page, claimed two credentials
 
 The host still holds `coordinator.key` and the bearer token, so it can request decryption and it can request those two signatures. Registrar and casting still run in the host process. The signer, the trustees, and the host share this kernel. `GET /api/status` still reports `trustBoundary: shared-host`. Separate files on one machine are not independent trust boundaries. This was not run on separate machines.
 
+## 2026-12-02 — registrar process
+
+`packages/host` `npm test` passed. A new election starts `registrar-main.ts` with its working directory set to `registrar/`. That process creates `registrar.key` and `registrar.sqlite`. The host does not read the key and does not create `registrar.sqlite` in the election directory. Enrollment and claim go to the process. Opening asks it to sign `vvp-roll-v1` over the claimed credential public keys. Casting and the governance path reject a roll whose signature does not verify. The qualification rewrote the stored roll and the cast failed closed, then restored it. Stopping the registrar and claiming again started a new process id and returned `credential already claimed`. The registrar key was absent from the board file, the coordinator key, the signer key, and the roster database. Health reported that the process does not hold the coordinator key, a trustee share, or the board signer.
+
+The host still holds the registrar bearer and still accepts ballots. A host operator can request a new enrollment and then record a ballot. Registrar and casting are not independently honest parties in this deployment. The processes share this kernel. An older election that has `registrar.sqlite` in the election directory and no `registrar/registrar.key` still uses that file directly. This was not run on separate machines.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

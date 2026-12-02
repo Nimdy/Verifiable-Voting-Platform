@@ -35,6 +35,7 @@ venv/
 *.key
 auth.token
 signer-auth.token
+registrar-auth.token
 secrets/
 trustee-shares/
 
