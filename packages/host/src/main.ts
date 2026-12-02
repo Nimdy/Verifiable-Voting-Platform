@@ -2,6 +2,8 @@ import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { ElectionHost, type HostRole } from './service.ts';
 import { startServer } from './http.ts';
+import { serviceChildEnv } from './child-env.ts';
+import { ensureBoard, stopBoard } from './remote-board.ts';
 
 const data = process.env.VVP_DATA ?? path.join(process.cwd(), 'data');
 const bind = process.env.VVP_BIND ?? '127.0.0.1';
@@ -19,7 +21,7 @@ function spawnRole(role: 'registrar' | 'cast' | 'coordinator', port: number): Ch
   const tsx = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
   const child = spawn(tsx, [path.join(import.meta.dirname, 'main.ts')], {
     env: {
-      ...process.env,
+      ...serviceChildEnv(),
       VVP_ROLE: role,
       VVP_PORT: String(port),
       VVP_DATA: data,
@@ -31,6 +33,21 @@ function spawnRole(role: 'registrar' | 'cast' | 'coordinator', port: number): Ch
 }
 
 const children: ChildProcess[] = [];
+
+if (requested === 'board-starter') {
+  if (!process.env.VVP_DATABASE_URL) throw new Error('board starter has no database url');
+  ensureBoard(data);
+  process.exit(0);
+}
+
+if (process.env.VVP_DATABASE_URL || process.env.VVP_BOARD === 'postgres') {
+  ensureBoard(data);
+  // The board child already copied the URL. The public process and the role
+  // children authenticate to that board. They do not keep the database credential.
+  process.env.VVP_BOARD = 'postgres';
+  delete process.env.VVP_DATABASE_URL;
+  delete process.env.VVP_BOARD_FAULT;
+}
 
 if (requested === 'supervisor') {
   const registrarPort = Number(process.env.VVP_REGISTRAR_PORT ?? 8788);
@@ -63,6 +80,7 @@ function shutdown(): void {
   if (stopping) return;
   stopping = true;
   stopChildren();
+  stopBoard(data);
   bound.host.closeTrustees()
     .catch(() => undefined)
     .finally(() => {

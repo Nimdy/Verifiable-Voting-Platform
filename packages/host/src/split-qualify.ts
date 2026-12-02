@@ -155,6 +155,7 @@ try {
     assert.equal(status.json.softwareIndependent, false);
     assert.equal(status.json.electionGuardProfile, 'not-implemented');
     assert.equal(status.json.docker, 'sqlite-board');
+    assert.equal(status.json.holdsDatabaseUrl, false);
     assert.match(String(status.json.trustBoundaryNote), /does not hold trustee shares/);
     assert.match(String(status.json.trustBoundaryNote), /not independent trust boundaries/);
     assert.match(String(status.json.trustBoundaryNote), /does not open the registrar token/);

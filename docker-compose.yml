@@ -1,23 +1,44 @@
-# The host listens on 8787. Inside the image it binds 0.0.0.0 so the published
-# port can reach it. A workstation process without VVP_BIND stays on loopback.
-# Postgres is present and is not the host board. The board is the SQLite file
-# in VVP_DATA. A lab project was started and removed; it is not a pilot.
+# The process inside the image listens on 8787-8790 and binds 0.0.0.0 so the
+# published ports can reach it. This file publishes them on 127.0.0.1:8791-8794
+# so a workstation dev host on 8787-8790 is left alone.
+# Postgres is the host board when VVP_DATABASE_URL is set. The entrypoint drops
+# that URL before the supervisor becomes PID 1. The password below is a lab
+# value in this file, not a production secret. One kernel and one container
+# user are a shared host. This is not a pilot.
 services:
   host:
     build: .
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8791:8787"
+      - "127.0.0.1:8792:8788"
+      - "127.0.0.1:8793:8789"
+      - "127.0.0.1:8794:8790"
     environment:
       VVP_DATA: /var/lib/vvp
       VVP_PORT: "8787"
+      VVP_REGISTRAR_PORT: "8788"
+      VVP_CAST_PORT: "8789"
+      VVP_COORDINATOR_PORT: "8790"
+      VVP_DATABASE_URL: postgres://vvp:vvp@postgres:5432/vvp
+      VVP_BOARD: postgres
     volumes:
       - vvp-data:/var/lib/vvp
+    depends_on:
+      postgres:
+        condition: service_healthy
   postgres:
     image: postgres:16
     environment:
       POSTGRES_USER: vvp
       POSTGRES_PASSWORD: vvp
       POSTGRES_DB: vvp
-    # Not wired into the host. The postgres-log adapter is not the qualified board.
+    volumes:
+      - vvp-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vvp -d vvp"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 volumes:
   vvp-data:
+  vvp-pg:

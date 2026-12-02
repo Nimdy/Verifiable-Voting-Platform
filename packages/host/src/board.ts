@@ -402,3 +402,55 @@ export function acceptedButOmitted(hash: string, sigHex: string, signerPubHex: s
   if (!DurableBoard.verifyAcceptance(hash, sigHex, signerPubHex)) return false;
   return !leaves.some((leaf) => bytesToHex(sha256(leaf)) === hash);
 }
+
+export interface WitnessRecord {
+  anchoredAt: string;
+  checkpoint: SignedRoot;
+  witness: WitnessedRoot;
+}
+
+/**
+ * Compare a leaf list with a checkpoint that a witness already signed.
+ * A shorter list is truncation. A different root at the witnessed size is a
+ * conflicting history. A longer list must extend that prefix. An inclusion
+ * proof is not this check and does not show that the list is complete.
+ */
+export function verifyWitnessRecord(payloads: Uint8Array[], record: WitnessRecord): { ok: boolean; reason: string } {
+  if (!DurableBoard.verifySignedRoot(record.checkpoint, record.anchoredAt)) return { ok: false, reason: 'checkpoint signature rejected' };
+  if (!verifyWitness(record.witness, record.anchoredAt)) return { ok: false, reason: 'witness signature rejected' };
+  if (record.witness.seq !== record.checkpoint.seq || record.witness.root !== record.checkpoint.root) {
+    return { ok: false, reason: 'witness does not match the checkpoint' };
+  }
+  if (record.witness.witnessPubHex === record.checkpoint.signerPubHex) return { ok: false, reason: 'witness key repeats the board key' };
+  if (payloads.length < record.checkpoint.seq) return { ok: false, reason: 'truncation against a witnessed checkpoint' };
+  const prefix = payloads.slice(0, record.checkpoint.seq);
+  const prefixRoot = bytesToHex(merkleHash(prefix));
+  if (prefixRoot !== record.checkpoint.root) return { ok: false, reason: 'witnessed prefix was replaced' };
+  if (payloads.length === record.checkpoint.seq) return { ok: true, reason: 'witnessed checkpoint matches this history' };
+  const proof = consistencyProof(payloads, record.checkpoint.seq);
+  const root = bytesToHex(merkleHash(payloads));
+  if (!verifyConsistency(record.checkpoint.seq, payloads.length, record.checkpoint.root, root, proof)) {
+    return { ok: false, reason: 'consistency with the witnessed checkpoint failed' };
+  }
+  return { ok: true, reason: 'history extends the witnessed checkpoint' };
+}
+
+/** Methods the election host uses. SQLite and the remote Postgres board both provide them. */
+export interface BoardStore {
+  setMeta(k: string, v: string): void;
+  getMeta(k: string): string | undefined;
+  readonly frozen: boolean;
+  freeze(): void;
+  payloads(): Uint8Array[];
+  size(): number;
+  root(): string;
+  append(payload: Uint8Array): { seq: number; root: string; proof: ProofStep[] };
+  signRoot(anchoredAt: string): SignedRoot;
+  spoil(ballotId: string): void;
+  isSpoiled(ballotId: string): boolean;
+  close(): void;
+  stagedCount(): number;
+  acceptance(hash: string): { hash: string; sigHex: string; signerPubHex: string } | null;
+  accept(nullifier: string, sortKey: string, payload: Uint8Array): { hash: string; sigHex: string; signerPubHex: string };
+  publishStaged(): number;
+}

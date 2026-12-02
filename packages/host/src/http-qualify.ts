@@ -62,6 +62,7 @@ try {
   const status = await call('GET', '/api/status');
   check('single-process host discloses its shared trust boundary', () => {
     assert.equal(status.json.trustBoundary, 'shared-host');
+    assert.equal(status.json.holdsDatabaseUrl, false);
     assert.match(String(status.json.trustBoundaryNote), /does not hold trustee shares/);
     assert.match(String(status.json.trustBoundaryNote), /not independent trust boundaries/);
     assert.equal(status.json.softwareIndependent, false);

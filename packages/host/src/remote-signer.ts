@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { ed25519 } from '@noble/curves/ed25519';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import type { ExternalSigner } from './board.ts';
+import { serviceChildEnv } from './child-env.ts';
 
 interface SignerProc {
   pid: number;
@@ -145,6 +146,7 @@ function spawnSigner(electionDir: string): SignerProc {
   const errFd = openSync(path.join(signerDir, 'stderr.log'), 'a', 0o600);
   const child = spawn(tsx, [main, '--dir', signerDir, '--port', '0'], {
     cwd: signerDir,
+    env: serviceChildEnv(),
     stdio: ['ignore', 'ignore', errFd],
   });
   closeSync(errFd);

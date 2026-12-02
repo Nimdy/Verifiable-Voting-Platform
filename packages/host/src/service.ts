@@ -43,8 +43,9 @@ import {
   type RankedBallot, type RankedTranscript,
 } from '../../../reference/src/ranked.ts';
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
-import { DurableBoard, conflictingHistory, inclusionProof, verifyInclusion, type ExternalSigner, type ProofStep, type SignedRoot } from './board.ts';
+import { DurableBoard, conflictingHistory, inclusionProof, verifyInclusion, type BoardStore, type ExternalSigner, type ProofStep, type SignedRoot } from './board.ts';
 import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
+import { boardSchema, openRemoteBoard, postgresBoardConfigured, stopBoard } from './remote-board.ts';
 import { castingCast, castingSignRoot, ensureCasting, launchCasting, stopCasting, stopCastingsUnder } from './remote-casting.ts';
 import { ensureRegistrar, launchRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder, type FrozenRoll } from './remote-registrar.ts';
 import { verifyRoll, type RollVoter } from './roll-signature.ts';
@@ -334,7 +335,11 @@ export class ElectionHost {
       };
       if (this.role === 'coordinator') launchRegistrar(dir);
       else ensureRegistrar(dir);
-      const board = new DurableBoard(path.join(dir, 'board.sqlite'), external);
+      const usePg = postgresBoardConfigured(this.dataDir);
+      const board = usePg
+        ? openRemoteBoard(this.dataDir, boardSchema(id), this.role)
+        : new DurableBoard(path.join(dir, 'board.sqlite'), external);
+      if (usePg) board.setMeta('signer_pub', started.signerPubHex);
       board.setMeta('contest', m.contest);
       board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
       board.setMeta('profile', m.profile);
@@ -353,7 +358,10 @@ export class ElectionHost {
         const leavesDir = path.join(dir, 'leaves');
         mkdirSync(leavesDir, { recursive: true });
         for (const leaf of leafContests(m.spec)) {
-          const leafBoard = new DurableBoard(path.join(leavesDir, `${leaf.id}.sqlite`), external);
+          const leafBoard = usePg
+            ? openRemoteBoard(this.dataDir, boardSchema(id, leaf.id), this.role)
+            : new DurableBoard(path.join(leavesDir, `${leaf.id}.sqlite`), external);
+          if (usePg) leafBoard.setMeta('signer_pub', started.signerPubHex);
           leafBoard.setMeta('contest', leaf.id);
           leafBoard.setMeta('title', leaf.title);
           leafBoard.setMeta('candidates', JSON.stringify(leaf.candidates));
@@ -382,6 +390,7 @@ export class ElectionHost {
     stopCastingsUnder(this.dataDir);
     stopSignersUnder(this.dataDir);
     stopRegistrarsUnder(this.dataDir);
+    stopBoard(this.dataDir);
   }
 
   /** Kill the live trustees for one election without retiring them, so a later tally restarts them. */
@@ -419,8 +428,9 @@ export class ElectionHost {
     return ensureSigner(dir);
   }
 
-  private openBoard(id: string): DurableBoard {
+  private openBoard(id: string): BoardStore {
     const external = this.signerFor(id);
+    if (postgresBoardConfigured(this.dataDir)) return openRemoteBoard(this.dataDir, boardSchema(id), this.role, external);
     const boardPath = path.join(this.dir(id), 'board.sqlite');
     if (!external) this.refuseNewBoard(boardPath);
     return external ? new DurableBoard(boardPath, external) : new DurableBoard(boardPath);
@@ -432,7 +442,7 @@ export class ElectionHost {
     if (!existsSync(boardPath)) throw new Error('board is not ready');
   }
 
-  private storeRoll(board: DurableBoard, frozen: FrozenRoll): void {
+  private storeRoll(board: BoardStore, frozen: FrozenRoll): void {
     if (!verifyRoll(frozen.voters, frozen.pubs, frozen.sigHex, frozen.registrarPubHex)) throw new Error('registrar signature rejected');
     board.setMeta('roll', JSON.stringify(frozen.pubs));
     board.setMeta('rollVoters', JSON.stringify(frozen.voters));
@@ -451,14 +461,15 @@ export class ElectionHost {
     return parsed;
   }
 
-  private specOf(board: DurableBoard): ElectionSpec | null {
+  private specOf(board: BoardStore): ElectionSpec | null {
     const raw = board.getMeta('spec');
     return raw ? JSON.parse(raw) as ElectionSpec : null;
   }
 
-  private openLeaf(id: string, leafId: string): DurableBoard {
+  private openLeaf(id: string, leafId: string): BoardStore {
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(leafId)) throw new Error('bad contest id');
     const external = this.signerFor(id);
+    if (postgresBoardConfigured(this.dataDir)) return openRemoteBoard(this.dataDir, boardSchema(id, leafId), this.role, external);
     const leafPath = path.join(this.dir(id), 'leaves', `${leafId}.sqlite`);
     if (!external) this.refuseNewBoard(leafPath);
     return external ? new DurableBoard(leafPath, external) : new DurableBoard(leafPath);
@@ -586,7 +597,7 @@ export class ElectionHost {
   }
 
   /** The root close will show. An empty single board has no public root. */
-  private closedRoot(id: string, board: DurableBoard): string | null {
+  private closedRoot(id: string, board: BoardStore): string | null {
     const spec = this.specOf(board);
     if (!spec) return board.size() > 0 ? board.root() : null;
     const roots: string[] = [];
@@ -607,7 +618,7 @@ export class ElectionHost {
    * acceptance, so arrival time is not the public position. The credential is
    * already inside the ballot, so the ordering does not add a new identifier.
    */
-  private flushPending(board: DurableBoard): void {
+  private flushPending(board: BoardStore): void {
     if (board.size() > 0) throw new Error('board already has entries');
     if (board.getMeta('published') === '1') return;
     const published = board.publishStaged();
@@ -674,7 +685,7 @@ export class ElectionHost {
     return !existsSync(path.join(this.dir(id), 'registrar.sqlite'));
   }
 
-  private credentialRoll(id: string, board: DurableBoard): Set<string> {
+  private credentialRoll(id: string, board: BoardStore): Set<string> {
     const pubs = JSON.parse(board.getMeta('roll') ?? '[]') as string[];
     if (!this.usesRegistrarProcess(id)) return new Set(pubs);
     const voters = JSON.parse(board.getMeta('rollVoters') ?? '[]') as RollVoter[];
@@ -726,7 +737,7 @@ export class ElectionHost {
     }
     const parsed = CastBody.parse(body);
     const board = this.openBoard(id);
-    let leaf: DurableBoard | null = null;
+    let leaf: BoardStore | null = null;
     try {
       if (board.getMeta('phase') !== 'casting') throw new Error('ballots are accepted only during casting');
       if (board.getMeta('profile') === 'governance') throw new Error('governance profile uses a public signed ballot, not a secret one');
@@ -844,7 +855,7 @@ export class ElectionHost {
     }
   }
 
-  private stored(board: DurableBoard): StoredBallot[] {
+  private stored(board: BoardStore): StoredBallot[] {
     const n = board.size();
     const out: StoredBallot[] = [];
     for (let i = 0; i < n; i++) {
@@ -922,7 +933,7 @@ export class ElectionHost {
   /** Decrypt one published board. The joint scalar is not assembled. An empty board decrypts the identity aggregate. */
   private async tallyOpened(
     id: string,
-    board: DurableBoard,
+    board: BoardStore,
     record: ReturnType<typeof readPublicTrustees>,
     live: LiveTrustee[],
     contest: string,
@@ -963,7 +974,7 @@ export class ElectionHost {
   /** Homomorphic Borda totals. The joint scalar is not assembled. An empty board decrypts the identity. */
   private async tallyRanked(
     id: string,
-    board: DurableBoard,
+    board: BoardStore,
     record: ReturnType<typeof readPublicTrustees>,
     live: LiveTrustee[],
     contest: string,
@@ -1005,7 +1016,7 @@ export class ElectionHost {
     return transcript;
   }
 
-  private storedRanked(board: DurableBoard): StoredRanked[] {
+  private storedRanked(board: BoardStore): StoredRanked[] {
     const n = board.size();
     const out: StoredRanked[] = [];
     for (let i = 0; i < n; i++) {
@@ -1262,7 +1273,7 @@ export class ElectionHost {
     }
   }
 
-  private openAcceptedBoard(id: string, hash: string): { board: DurableBoard; contestId?: string; row: { hash: string; sigHex: string; signerPubHex: string } } | null {
+  private openAcceptedBoard(id: string, hash: string): { board: BoardStore; contestId?: string; row: { hash: string; sigHex: string; signerPubHex: string } } | null {
     const parent = this.openBoard(id);
     const spec = this.specOf(parent);
     const parentRow = parent.acceptance(hash);

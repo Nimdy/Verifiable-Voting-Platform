@@ -8,6 +8,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rm
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { RollVoter } from './roll-signature.ts';
+import { serviceChildEnv } from './child-env.ts';
 
 interface RegistrarProc {
   pid: number;
@@ -175,6 +176,7 @@ function spawnRegistrar(electionDir: string): RegistrarProc {
   const errFd = openSync(path.join(registrarDir, 'stderr.log'), 'a', 0o600);
   const child = spawn(tsx, [main, '--dir', registrarDir, '--port', '0'], {
     cwd: registrarDir,
+    env: serviceChildEnv(),
     stdio: ['ignore', 'ignore', errFd],
   });
   closeSync(errFd);
@@ -242,6 +244,7 @@ export function launchRegistrar(electionDir: string): LaunchedRegistrar {
   const errFd = openSync(path.join(registrarDir, 'stderr.log'), 'a', 0o600);
   const child = spawn(tsx, [main, '--dir', registrarDir, '--port', '0'], {
     cwd: registrarDir,
+    env: serviceChildEnv(),
     stdio: ['ignore', 'ignore', errFd],
   });
   closeSync(errFd);

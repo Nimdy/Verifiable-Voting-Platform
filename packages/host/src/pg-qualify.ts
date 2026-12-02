@@ -46,11 +46,15 @@ async function waitReady(): Promise<void> {
 const signer = ed25519.utils.randomPrivateKey();
 const witness = ed25519.utils.randomPrivateKey();
 const secretHex = bytesToHex(signer);
+const signing = {
+  signerPubHex: bytesToHex(ed25519.getPublicKey(signer)),
+  sign(message: Uint8Array) { return ed25519.sign(message, signer); },
+};
 
 const admin = await connect();
 await admin.query('DROP SCHEMA IF EXISTS board_a CASCADE');
 await admin.query('DROP SCHEMA IF EXISTS board_b CASCADE');
-const board = new PgBoard(admin, signer, 'board_a');
+const board = new PgBoard(admin, 'board_a', signing);
 await board.open();
 
 await check('duplicate nullifier rolls back the staged payload', async () => {
@@ -64,8 +68,8 @@ await check('duplicate nullifier rolls back the staged payload', async () => {
 await check('two concurrent accepts of one nullifier keep a single row', async () => {
   const left = await connect();
   const right = await connect();
-  const a = new PgBoard(left, signer, 'board_a');
-  const b = new PgBoard(right, signer, 'board_a');
+  const a = new PgBoard(left, 'board_a', signing);
+  const b = new PgBoard(right, 'board_a', signing);
   await a.open();
   await b.open();
   const results = await Promise.allSettled([
@@ -138,7 +142,11 @@ await check('publication order, omission evidence, and offline consistency', asy
 
 await check('a second history at the same size conflicts', async () => {
   const otherClient = await connect();
-  const other = new PgBoard(otherClient, ed25519.utils.randomPrivateKey(), 'board_b');
+  const otherSecret = ed25519.utils.randomPrivateKey();
+  const other = new PgBoard(otherClient, 'board_b', {
+    signerPubHex: bytesToHex(ed25519.getPublicKey(otherSecret)),
+    sign(message: Uint8Array) { return ed25519.sign(message, otherSecret); },
+  });
   await other.open();
   for (const byte of [1, 2, 3, 4]) await other.append(utf8ToBytes(`different-history-${byte}`));
   const anchoredAt = '2026-12-02T00:00:00.000Z';

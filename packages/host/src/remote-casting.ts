@@ -8,6 +8,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, rea
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { SignedRoot } from './board.ts';
+import { serviceChildEnv } from './child-env.ts';
 
 interface CastingProc {
   pid: number;
@@ -156,6 +157,7 @@ function spawnCasting(electionDir: string): CastingProc {
   const errFd = openSync(path.join(castingDir, 'stderr.log'), 'a', 0o600);
   const child = spawn(tsx, [main, '--data', dataDir, '--election', electionId, '--port', '0'], {
     cwd: castingDir,
+    env: serviceChildEnv(),
     stdio: ['ignore', 'ignore', errFd],
   });
   closeSync(errFd);
@@ -228,6 +230,7 @@ export function launchCasting(electionDir: string): LaunchedCasting {
   const errFd = openSync(path.join(castingDir, 'stderr.log'), 'a', 0o600);
   const child = spawn(tsx, [main, '--data', dataDir, '--election', electionId, '--port', '0'], {
     cwd: castingDir,
+    env: serviceChildEnv(),
     stdio: ['ignore', 'ignore', errFd],
   });
   closeSync(errFd);

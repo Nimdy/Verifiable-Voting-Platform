@@ -32,6 +32,7 @@ function authorityFlags(): Record<string, boolean | number | string> {
   return {
     trustBoundary: 'shared-host',
     sameUserCanReadFiles: true,
+    holdsDatabaseUrl: Boolean(process.env.VVP_DATABASE_URL),
     opensTrusteeShare: false,
     opensBoardSigner: false,
     opensRegistrarToken: registrarTokenReads() > 0,
@@ -82,7 +83,7 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
           governmentElections: 'not-supported',
           electionGuardProfile: 'not-implemented',
           rustProfile: 'vvp-ristretto-1',
-          docker: 'sqlite-board',
+          docker: process.env.VVP_BOARD === 'postgres' || process.env.VVP_DATABASE_URL ? 'postgres-board' : 'sqlite-board',
           externalReview: 'not-done',
           trustBoundaryNote: noteFor(host.role),
           disclaimer: 'Digital-only voting does not achieve software independence and is not for binding government elections.',

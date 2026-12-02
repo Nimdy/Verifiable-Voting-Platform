@@ -12,6 +12,7 @@ import { verifyDecryption, type DecProof } from '../../../reference/src/proofs.t
 import { verificationKeyAt } from '../../../reference/src/threshold.ts';
 import { boundaryNote, SHARED_HOST_NOTE } from '../../roles/src/config.ts';
 import { coordinatorKey, requestDecryption, runRemoteDkg, type CoordinatorKey } from '../../roles/src/remote-dkg.ts';
+import { serviceChildEnv } from './child-env.ts';
 
 export interface TrusteeEndpoint {
   index: number;
@@ -81,6 +82,7 @@ function spawnTrustee(dir: string): Promise<LiveTrustee> {
   return new Promise((resolve, reject) => {
     const child = spawn(tsx, [main, '--dir', dir, '--port', '0'], {
       cwd: path.join(import.meta.dirname, '../../roles'),
+      env: serviceChildEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let text = '';

@@ -20,7 +20,7 @@ This is not an ElectionGuard transcript. It is not a novel cipher. Ballot encryp
 
 ## Signed commitments
 
-Ed25519 signatures bind an acceptance, a board root, a frozen roll (`vvp-roll-v1`), and a local witness (`vvp-witness-root-v1`). The acceptance signature is produced by the casting process. The roll signature is produced by the registrar process. The coordinator signs the local anchor witness. Those are different keys.
+Ed25519 signatures bind an acceptance, a board root, a frozen roll (`vvp-roll-v1`), a local anchor witness, and a ledger witness (`vvp-witness-root-v1`). The acceptance signature is produced by the casting process. The roll signature is produced by the registrar process. The coordinator signs the local anchor. `witness-main.ts` signs only `vvp-witness-root-v1` and is not given the database URL. Those are different keys.
 
 A signature shows that the named key signed those bytes. It does not show that the signer published every ballot, or that a later fiscal record is complete.
 
@@ -30,11 +30,15 @@ A signature shows that the named key signed those bytes. It does not show that t
 
 The Lean Merkle module uses an inductive hash constructor. `native_decide` on the closed examples depends on `Lean.ofReduceBool`. That is not a proof that SHA-256 is collision resistant. A one-ballot consistency check has an empty proof because the sizes are equal. It is not a demonstration of a multi-size append.
 
+A disposable Postgres schema appended seven opaque payloads, not election ballots. Witnesses were taken at sizes 1, 3, and 4 before the tree reached 7, and again at 7. Consistency proofs for the pairs (1, 7), (3, 7), (4, 7), (2, 6), (5, 7), and (6, 7) verified. The pair (7, 7) is empty because the sizes are equal. A shorter copy of the size-7 list failed against that witness as truncation. A mutated prefix failed. A second schema of the same length was a conflicting history and did not verify under the first witness. An inclusion proof shows that one payload is a member of one root. It does not show that the supplied list is the whole history.
+
 ## Witnessed ledger checkpoints
 
 Close writes `anchoredAt` and a local file under `anchor/`. The cast process then writes `checkpoint.json`, signed by the board signer. A reader returns that checkpoint only when the root, size, and anchor time match and the signature verifies.
 
-The local anchor is written by the coordinator on this host. It is not an independent witness, not a blockchain, and not truncation detection unless a reader holds the root out of band. The same-user account can read the 0600 files. `trustBoundary` remains `shared-host`.
+The local anchor is written by the coordinator on this host. It is not an independent witness, not a blockchain, and not truncation detection unless a reader holds the root out of band.
+
+`witness-main.ts` keeps `witness.key` at mode 0600 and an append-only `log.json`. It does not open the database. A shorter list than a witnessed checkpoint is truncation. Replacing an earlier root is a conflicting history. The same operating-system user can still rewrite that log and can still read `signer.key`. Linux `/proc/<pid>/environ` keeps the startup environment of a process even after Node removes a variable from `process.env`. A supervisor started with `VVP_DATABASE_URL` still shows that URL there. `GET /api/health` reports `holdsDatabaseUrl: false` after the board child has started, and the registrar, cast, and coordinator children are started without the URL. The board process is the one that keeps it. `trustBoundary` remains `shared-host`. A container or a second uid on this kernel would still share the kernel.
 
 ## Independent verification interfaces
 
@@ -70,6 +74,18 @@ The same shape, a frozen scenario and a synthetic store, is what a later ledger 
 
 The profile name, group, hash, and Merkle prefixes are readable from `GET /api/research/parameters`. They are constants of `vvp-ristretto-1`. The code does not load a second algorithm at runtime. Replacing the group would be a new profile with its own transcripts, tests, and verifiers. This repository does not have that switch.
 
+## PostgreSQL board service
+
+The host can store an election in PostgreSQL when `VVP_DATABASE_URL` or `VVP_BOARD=postgres` is set. `PgBoard` does not hold a signing secret. The board service verifies signatures and is the process that receives the database URL. A reader grant could select rows and could not insert them. A dump of the election schema did not contain the signer secret. Database access does not confer signing authority. Trust authentication on the disposable `127.0.0.1:5433` server does not check the password. The default `npm test` path is still SQLite, and that SQLite board rejects an identical second payload instead of returning the original acceptance. An identical Postgres payload returns the original acceptance. A new ciphertext for the same credential is already voted.
+
+A plurality election, a hierarchical election, and a ranked election each completed against that server. The plurality tally was `[4, 3]`. Killing the board process group during a paused commit left the nullifier absent. A schema dump restored into a second database, and the election was readable after the database process restarted. This is one kernel and one user. It is not a separate-machine deployment.
+
+## Compose deployment
+
+`docker compose -p vvp-opsqual` built the host image, started it with a fresh Postgres volume, and ran one synthetic 1-of-1 election. The tally was `[1, 0]`. The Python verifier accepted the transcript outside the container. Restarting the host container kept the tally. Restarting Postgres kept it as well, after the board pool was taught not to exit on an idle-client error. PID 1's startup environment did not contain the database URL. The board process did. `GET /api/status` on that run reported `docker: postgres-board` and `trustBoundary: shared-host`. The published ports were `127.0.0.1:8791` through `8794`. The image still binds `0.0.0.0` inside the container. The project and both volumes were removed afterward.
+
+The compose password is the lab value in `docker-compose.yml`. The Postgres image enables trust authentication for its local socket and checks the password for TCP. The host container connects over TCP. Every process in the host container runs as the same user, and that user can read `signer.key`. The registrar roster is still a SQLite file on the volume. There is no `board.sqlite`. The image does not contain the browser bundle or the Lean toolchain. A dead board process is started again only when the container entrypoint runs. `GET /api/status` on the default SQLite supervisor still reports `docker: sqlite-board`.
+
 ## What this note does not authorize
 
-PostgreSQL is exercised by `npm run test:pg` against a disposable server. It is not the host ballot store. `PgBoard` still holds a signing secret inside the process that calls it. The Docker image has not been rebuilt against the supervisor in this slice. Governance settlement, EIP-712, and oSnap are not implemented. The paper check is an illustrative BRAVO comparison. It is not Arlo, and it refuses Borda and structured elections. Digital-only ballots are not software-independent and are not for binding government elections.
+Governance settlement, EIP-712, and oSnap are not implemented. The paper check is an illustrative BRAVO comparison. It is not Arlo, and it refuses Borda and structured elections. Digital-only ballots are not software-independent and are not for binding government elections. This note is not a certification, not a pilot, and not a separate-machine deployment. `deploy.separate-hosts.example.json` is an example. The same unrestricted user can read mode 0600 key files. `refinesImplementation` stays false.

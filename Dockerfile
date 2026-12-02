@@ -1,6 +1,8 @@
 # Election host image. Trustee processes are started from packages/roles.
 # The browser bundle is not in this image: it imports the generated wasm package,
-# which is not source. The board inside the container is the SQLite file at VVP_DATA.
+# which is not source. Compose sets VVP_DATABASE_URL and the entrypoint starts
+# the Postgres board, then execs the supervisor without that URL. A run without
+# the URL keeps the SQLite board at VVP_DATA.
 FROM node:22-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv libsodium23 \
@@ -20,8 +22,15 @@ COPY packages/roles/package.json packages/roles/package-lock.json packages/roles
 RUN npm --prefix packages/roles ci
 COPY packages/roles packages/roles
 
+COPY packages/research/package.json packages/research/package-lock.json packages/research/
+RUN npm --prefix packages/research ci
+COPY packages/research packages/research
+
 COPY verifier verifier
 RUN python3 -m venv /opt/vvp-venv && /opt/vvp-venv/bin/pip install --no-cache-dir pysodium
+
+COPY packages/host/docker-entrypoint.sh /app/packages/host/docker-entrypoint.sh
+RUN chmod 755 /app/packages/host/docker-entrypoint.sh
 
 ENV VVP_DATA=/var/lib/vvp
 ENV VVP_PORT=8787
@@ -29,4 +38,4 @@ ENV VVP_BIND=0.0.0.0
 EXPOSE 8787
 VOLUME /var/lib/vvp
 WORKDIR /app/packages/host
-CMD ["npx", "tsx", "src/main.ts"]
+ENTRYPOINT ["/app/packages/host/docker-entrypoint.sh"]

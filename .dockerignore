@@ -7,6 +7,7 @@
 **/.lake
 **/*.sqlite
 **/*.sqlite-journal
+**/pkg
 **/*.key
 **/auth.token
 **/signer-auth.token
