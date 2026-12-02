@@ -1,6 +1,6 @@
 // Starts the registrar for one election. This module never reads registrar.key.
-// The bearer token is not the roll-signing key. Casting stays in the host, so
-// a host that holds this bearer can still request enrollment and accept ballots.
+// ensureRegistrar reads the registrar bearer and keeps it in this process.
+// launchRegistrar does not read that file and does not keep the bearer.
 // Loopback on this kernel is a shared host trust boundary.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -25,6 +25,21 @@ export interface FrozenRoll {
 }
 
 const registrars = new Map<string, RegistrarProc>();
+let tokenReads = 0;
+
+function noteTokenRead(): void {
+  tokenReads += 1;
+}
+
+/** Times this process read or created a registrar bearer. */
+export function registrarTokenReads(): number {
+  return tokenReads;
+}
+
+/** Bearers retained in this process. A launch does not add an entry. */
+export function registrarBearerCacheSize(): number {
+  return registrars.size;
+}
 
 const FETCH = `
 const url = process.argv[1];
@@ -106,6 +121,7 @@ function httpJson(url: string, token = '', body?: string): Record<string, unknow
 }
 
 function ensureToken(electionDir: string, registrarDir: string): string {
+  noteTokenRead();
   const primary = path.join(registrarDir, 'auth.token');
   const copy = path.join(electionDir, 'registrar-auth.token');
   let token: string;
@@ -142,6 +158,7 @@ function tryAdopt(electionDir: string): RegistrarProc | null {
   const port = readNumber(path.join(registrarDir, 'ready'));
   if (!port) return null;
   const health = healthOf(port);
+  noteTokenRead();
   const token = readFileSync(path.join(registrarDir, 'auth.token'), 'utf8').trim();
   if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('registrar auth token is malformed');
   return { pid, port, registrarPubHex: health.registrarPubHex, token, child: null };
@@ -202,6 +219,52 @@ function current(electionDir: string): RegistrarProc {
 function post(electionDir: string, pathname: string, body: unknown): Record<string, unknown> {
   const proc = current(electionDir);
   return httpJson(`http://127.0.0.1:${proc.port}${pathname}`, proc.token, JSON.stringify(body));
+}
+
+export interface LaunchedRegistrar {
+  pid: number;
+  port: number;
+  registrarPubHex: string;
+}
+
+/**
+ * Start the registrar and return only its public roll-signing key.
+ * The child creates auth.token. This function does not read that file,
+ * does not copy it, and does not store a bearer.
+ */
+export function launchRegistrar(electionDir: string): LaunchedRegistrar {
+  const key = electionKey(electionDir);
+  const registrarDir = registrarDirOf(key);
+  mkdirSync(registrarDir, { recursive: true });
+  rmSync(path.join(registrarDir, 'ready'), { force: true });
+  const tsx = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
+  const main = path.join(import.meta.dirname, 'registrar-main.ts');
+  const errFd = openSync(path.join(registrarDir, 'stderr.log'), 'a', 0o600);
+  const child = spawn(tsx, [main, '--dir', registrarDir, '--port', '0'], {
+    cwd: registrarDir,
+    stdio: ['ignore', 'ignore', errFd],
+  });
+  closeSync(errFd);
+  if (!child.pid) throw new Error('registrar did not start');
+  const pid = child.pid;
+  writeFileSync(path.join(registrarDir, 'pid'), `${pid}\n`, { mode: 0o600 });
+  chmodSync(path.join(registrarDir, 'pid'), 0o600);
+  try {
+    const ready = waitUntil(() => existsSync(path.join(registrarDir, 'ready')) || dead(pid), 20000);
+    if (!ready || dead(pid) || !existsSync(path.join(registrarDir, 'ready'))) {
+      const logged = existsSync(path.join(registrarDir, 'stderr.log')) ? readFileSync(path.join(registrarDir, 'stderr.log'), 'utf8') : '';
+      throw new Error(`registrar exited before it was ready\n${logged.trim()}`);
+    }
+    const port = readNumber(path.join(registrarDir, 'ready'));
+    if (!port) throw new Error('registrar ready file was empty');
+    const health = healthOf(port);
+    return { pid, port, registrarPubHex: health.registrarPubHex };
+  } catch (err) {
+    if (!dead(pid)) {
+      try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    }
+    throw err;
+  }
 }
 
 export function ensureRegistrar(electionDir: string): void {

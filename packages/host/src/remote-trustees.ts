@@ -62,7 +62,15 @@ function writeCoordinator(electionDir: string, key: CoordinatorKey): void {
   writeFileSync(path.join(electionDir, COORD_NAME), `${bytesToHex(key.secret)}\n`, { mode: 0o600 });
 }
 
+let coordinatorKeyReadCount = 0;
+
+/** Times this process read coordinator.key. Creating the key does not count. */
+export function coordinatorKeyReads(): number {
+  return coordinatorKeyReadCount;
+}
+
 export function loadCoordinator(electionDir: string): CoordinatorKey {
+  coordinatorKeyReadCount += 1;
   const secret = hexToBytes(readFileSync(path.join(electionDir, COORD_NAME), 'utf8').trim());
   return { secret, pub: ed25519.getPublicKey(secret) };
 }

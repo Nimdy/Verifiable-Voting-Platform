@@ -41,6 +41,21 @@ export default defineConfig({
     port: 5174,
     strictPort: true,
     proxy: {
+      '/authority/registrar': {
+        target: 'http://127.0.0.1:8788',
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/authority\/registrar/, ''),
+      },
+      '/authority/cast': {
+        target: 'http://127.0.0.1:8789',
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/authority\/cast/, ''),
+      },
+      '/authority/coordinator': {
+        target: 'http://127.0.0.1:8790',
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/authority\/coordinator/, ''),
+      },
       '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true },
     },
     fs: { allow: ['../..'] },

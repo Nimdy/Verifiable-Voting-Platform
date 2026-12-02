@@ -3,12 +3,15 @@
 // New elections keep the board signing secret in a signer process and the
 // roster in a registrar process. Ballot acceptance for a new election runs in
 // a casting process. That process is the one that asks the board signer to
-// sign. This process holds the coordinator key, the registrar bearer, and the
-// casting bearer. It does not load the signing secret or the registrar key.
-// A host that holds both bearers can still request enrollment and submit a
-// ballot. On one machine these processes share a kernel.
+// sign.
+//
+// The orchestrator role still holds the coordinator key, the registrar bearer,
+// and the casting bearer. The public, registrar, cast, and coordinator roles
+// each refuse the others' actions. A coordinator launch does not read those
+// bearers. On one machine these processes share a kernel and a user account.
+// That is a shared host, not an independent trust boundary.
 
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -42,8 +45,8 @@ import {
 import type { BallotEntry, Selection } from '../../../reference/src/election.ts';
 import { DurableBoard, conflictingHistory, inclusionProof, verifyInclusion, type ExternalSigner, type ProofStep, type SignedRoot } from './board.ts';
 import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
-import { castingCast, castingSignRoot, ensureCasting, stopCasting, stopCastingsUnder } from './remote-casting.ts';
-import { ensureRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder } from './remote-registrar.ts';
+import { castingCast, castingSignRoot, ensureCasting, launchCasting, stopCasting, stopCastingsUnder } from './remote-casting.ts';
+import { ensureRegistrar, launchRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder, type FrozenRoll } from './remote-registrar.ts';
 import { verifyRoll, type RollVoter } from './roll-signature.ts';
 import { writeLocalAnchor } from './local-anchor.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
@@ -275,11 +278,33 @@ export function ballotIdOf(enc: { a: Point; b: Point }[]): string {
   return bytesToHex(sha256(concatBytes(...parts)));
 }
 
+export type HostRole = 'orchestrator' | 'casting' | 'public' | 'registrar' | 'coordinator' | 'cast';
+export type HostAction = 'create' | 'enroll' | 'cast' | 'coordinate' | 'read';
+
+const ROLE_ACTIONS: Record<HostRole, readonly HostAction[]> = {
+  orchestrator: ['create', 'enroll', 'cast', 'coordinate', 'read'],
+  casting: ['cast', 'read'],
+  public: ['read'],
+  registrar: ['enroll', 'read'],
+  coordinator: ['create', 'coordinate', 'read'],
+  cast: ['cast', 'read'],
+};
+
 export class ElectionHost {
   private readonly sessions = new Map<string, LiveTrustee[]>();
+  readonly role: HostRole;
 
-  constructor(readonly dataDir: string, private readonly role: 'orchestrator' | 'casting' = 'orchestrator') {
+  constructor(readonly dataDir: string, role: HostRole = 'orchestrator') {
+    this.role = role;
     mkdirSync(dataDir, { recursive: true });
+  }
+
+  allows(action: HostAction): boolean {
+    return ROLE_ACTIONS[this.role].includes(action);
+  }
+
+  private require(action: HostAction): void {
+    if (!this.allows(action)) throw new Error(`this process cannot ${action}`);
   }
 
   private dir(id: string): string {
@@ -288,6 +313,7 @@ export class ElectionHost {
   }
 
   async create(input: ManifestIn): Promise<PublicElection> {
+    this.require('create');
     const m = Manifest.parse(input);
     if (m.spec) assertStructured(m.spec, m.profile);
     const id = randomBytes(8).toString('hex');
@@ -301,12 +327,13 @@ export class ElectionHost {
       : await establishTrustees(dir, m.trustees, m.threshold);
     this.sessions.set(id, session.live);
     try {
-      const started = ensureCasting(dir);
+      const started = this.role === 'coordinator' ? launchCasting(dir) : ensureCasting(dir);
       const external: ExternalSigner = {
         signerPubHex: started.signerPubHex,
         sign() { throw new Error('this process cannot sign'); },
       };
-      ensureRegistrar(dir);
+      if (this.role === 'coordinator') launchRegistrar(dir);
+      else ensureRegistrar(dir);
       const board = new DurableBoard(path.join(dir, 'board.sqlite'), external);
       board.setMeta('contest', m.contest);
       board.setMeta('candidates', JSON.stringify(m.spec ? [] : m.candidates));
@@ -395,7 +422,33 @@ export class ElectionHost {
   private openBoard(id: string): DurableBoard {
     const external = this.signerFor(id);
     const boardPath = path.join(this.dir(id), 'board.sqlite');
+    if (!external) this.refuseNewBoard(boardPath);
     return external ? new DurableBoard(boardPath, external) : new DurableBoard(boardPath);
+  }
+
+  /** A read-only role must not create a board file, because that would mint a signing secret. */
+  private refuseNewBoard(boardPath: string): void {
+    if (this.role === 'orchestrator' || this.role === 'casting') return;
+    if (!existsSync(boardPath)) throw new Error('board is not ready');
+  }
+
+  private storeRoll(board: DurableBoard, frozen: FrozenRoll): void {
+    if (!verifyRoll(frozen.voters, frozen.pubs, frozen.sigHex, frozen.registrarPubHex)) throw new Error('registrar signature rejected');
+    board.setMeta('roll', JSON.stringify(frozen.pubs));
+    board.setMeta('rollVoters', JSON.stringify(frozen.voters));
+    board.setMeta('rollSig', frozen.sigHex);
+    board.setMeta('registrarPub', frozen.registrarPubHex);
+  }
+
+  /** The registrar process published this file. It has no pickup token and no bearer. */
+  private readPublishedRoll(id: string): FrozenRoll {
+    const file = path.join(this.dir(id), 'roll-public.json');
+    if (!existsSync(file)) throw new Error('registrar has not published the roll');
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as FrozenRoll;
+    if (!Array.isArray(parsed.pubs) || !Array.isArray(parsed.voters) || typeof parsed.sigHex !== 'string' || typeof parsed.registrarPubHex !== 'string') {
+      throw new Error('published roll is malformed');
+    }
+    return parsed;
   }
 
   private specOf(board: DurableBoard): ElectionSpec | null {
@@ -407,6 +460,7 @@ export class ElectionHost {
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(leafId)) throw new Error('bad contest id');
     const external = this.signerFor(id);
     const leafPath = path.join(this.dir(id), 'leaves', `${leafId}.sqlite`);
+    if (!external) this.refuseNewBoard(leafPath);
     return external ? new DurableBoard(leafPath, external) : new DurableBoard(leafPath);
   }
 
@@ -432,12 +486,14 @@ export class ElectionHost {
   }
 
   list(): PublicElection[] {
+    this.require('read');
     return readdirSync(this.dataDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && /^[a-f0-9]{16}$/.test(d.name))
+      .filter((d) => d.isDirectory() && /^[a-f0-9]{16}$/.test(d.name) && existsSync(path.join(this.dataDir, d.name, 'board.sqlite')))
       .map((d) => this.public(d.name));
   }
 
   public(id: string): PublicElection {
+    this.require('read');
     const board = this.openBoard(id);
     const phase = board.getMeta('phase') as Phase;
     const size = board.size();
@@ -471,18 +527,18 @@ export class ElectionHost {
   }
 
   transition(id: string, to: Phase): PublicElection {
+    this.require('coordinate');
     const board = this.openBoard(id);
     try {
       const from = board.getMeta('phase') as Phase;
       assertTransition(from, to);
       if (to === 'opening') {
-        if (this.usesRegistrarProcess(id)) {
+        if (this.role === 'coordinator') {
+          const frozen = this.readPublishedRoll(id);
+          this.storeRoll(board, frozen);
+        } else if (this.usesRegistrarProcess(id)) {
           const frozen = registrarFreeze(this.dir(id));
-          if (!verifyRoll(frozen.voters, frozen.pubs, frozen.sigHex, frozen.registrarPubHex)) throw new Error('registrar signature rejected');
-          board.setMeta('roll', JSON.stringify(frozen.pubs));
-          board.setMeta('rollVoters', JSON.stringify(frozen.voters));
-          board.setMeta('rollSig', frozen.sigHex);
-          board.setMeta('registrarPub', frozen.registrarPubHex);
+          this.storeRoll(board, frozen);
         } else {
           const reg = new DatabaseSync(path.join(this.dir(id), 'registrar.sqlite'));
           const rows = reg.prepare('SELECT credential_pub FROM voters').all() as { credential_pub: string | null }[];
@@ -569,6 +625,7 @@ export class ElectionHost {
 
   /** Registrar accepts a voter-contributed public key. The secret stays with the voter. */
   enroll(id: string, voterIds: string[]): { voterId: string; pickupToken: string }[] {
+    this.require('enroll');
     const board = this.openBoard(id);
     if (board.getMeta('phase') !== 'registration') {
       board.close();
@@ -592,6 +649,7 @@ export class ElectionHost {
   }
 
   claim(id: string, voterId: string, pickupToken: string, credentialPub: string): { credentialPub: string } {
+    this.require('enroll');
     const board = this.openBoard(id);
     const phase = board.getMeta('phase');
     board.close();
@@ -636,7 +694,24 @@ export class ElectionHost {
     }
   }
 
+  /** Ask the registrar to freeze the roll and write the public roll file. No bearer is written. */
+  freezeRoll(id: string): FrozenRoll {
+    this.require('enroll');
+    const board = this.openBoard(id);
+    const phase = board.getMeta('phase');
+    board.close();
+    if (phase !== 'registration') throw new Error('the roll is published from registration');
+    const frozen = registrarFreeze(this.dir(id));
+    if (!verifyRoll(frozen.voters, frozen.pubs, frozen.sigHex, frozen.registrarPubHex)) throw new Error('registrar signature rejected');
+    const dest = path.join(this.dir(id), 'roll-public.json');
+    const tmp = `${dest}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify({ pubs: frozen.pubs, voters: frozen.voters, sigHex: frozen.sigHex, registrarPubHex: frozen.registrarPubHex })}\n`, { mode: 0o644 });
+    renameSync(tmp, dest);
+    return frozen;
+  }
+
   roll(id: string): string[] {
+    this.require('read');
     const board = this.openBoard(id);
     const roll = JSON.parse(board.getMeta('roll')!) as string[];
     board.close();
@@ -644,6 +719,7 @@ export class ElectionHost {
   }
 
   cast(id: string, body: unknown): { ballotId: string; acceptance: { hash: string; sigHex: string; signerPubHex: string } } {
+    this.require('cast');
     if (this.delegatesCasting(id)) return castingCast(this.dir(id), body);
     if (body !== null && typeof body === 'object' && (body as { method?: unknown }).method === 'borda') {
       return this.castRanked(id, body);
@@ -747,6 +823,7 @@ export class ElectionHost {
   }
 
   spoil(id: string, ballotId: string): void {
+    this.require('cast');
     if (!/^[0-9a-f]{64}$/.test(ballotId)) throw new Error('ballot id must be 32-byte hex');
     const board = this.openBoard(id);
     const phase = board.getMeta('phase');
@@ -779,6 +856,7 @@ export class ElectionHost {
   }
 
   async tally(id: string): Promise<{ results: number[]; ok: boolean; transcriptJson: string; contests?: { id: string; title: string; results: number[] }[] }> {
+    this.require('coordinate');
     const board = this.openBoard(id);
     try {
       if (board.getMeta('phase') !== 'tallying' && board.getMeta('phase') !== 'published') {
@@ -941,10 +1019,12 @@ export class ElectionHost {
   }
 
   trusteesPublic(id: string): { index: number; verificationKey: string }[] {
+    this.require('read');
     return readPublicTrustees(this.dir(id)).verificationKeys;
   }
 
-  boardView(id: string, contestId?: string): { size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[]; signed: SignedRoot; contestId?: string } {
+  boardView(id: string, contestId?: string): { size: number; root: string; frozen: boolean; entries: { seq: number; payloadHex: string }[]; signed: SignedRoot | null; contestId?: string } {
+    this.require('read');
     const parent = this.openBoard(id);
     const spec = this.specOf(parent);
     if (contestId) {
@@ -960,15 +1040,28 @@ export class ElectionHost {
     parent.close();
     const board = contestId ? this.openLeaf(id, contestId) : this.openBoard(id);
     const items = board.payloads();
-    const anchoredAt = board.getMeta('anchoredAt') ?? new Date(0).toISOString();
-    if (!board.getMeta('anchoredAt')) board.setMeta('anchoredAt', anchoredAt);
+    const maySign = this.role === 'orchestrator' || this.role === 'casting';
+    if (maySign && !board.getMeta('anchoredAt')) board.setMeta('anchoredAt', new Date(0).toISOString());
+    const anchoredAt = board.getMeta('anchoredAt') ?? '';
     const frozen = board.frozen;
     const root = board.root();
     const entries = items.map((p, seq) => ({ seq, payloadHex: bytesToHex(p) }));
-    const delegate = this.delegatesCasting(id);
-    if (delegate) board.close();
-    const signed = delegate ? castingSignRoot(this.dir(id), anchoredAt, contestId) : board.signRoot(anchoredAt);
-    if (!delegate) board.close();
+    if (maySign) {
+      const delegate = this.delegatesCasting(id);
+      if (delegate) board.close();
+      const signed = delegate ? castingSignRoot(this.dir(id), anchoredAt, contestId) : board.signRoot(anchoredAt);
+      if (!delegate) board.close();
+      return {
+        size: items.length,
+        root,
+        frozen,
+        entries,
+        signed,
+        ...(contestId ? { contestId } : {}),
+      };
+    }
+    const signed = anchoredAt ? readCheckpoint(this.dir(id), contestId, anchoredAt, root, items.length) : null;
+    board.close();
     return {
       size: items.length,
       root,
@@ -981,6 +1074,7 @@ export class ElectionHost {
 
   /** Governance profile: the choice is public by design. Not a secret ballot. */
   castGovernanceSigned(id: string, voterId: string, choice: number, credentialPub: string, sigR: string, sigS: string): { root: string } {
+    this.require('cast');
     const pub = pt(credentialPub);
     const sig = { R: pt(sigR), s: scalarFromDecimal(sigS) };
     const board = this.openBoard(id);
@@ -1025,6 +1119,7 @@ export class ElectionHost {
   }
 
   tallyGovernance(id: string): { results: number[]; secretBallot: false } {
+    this.require('coordinate');
     const board = this.openBoard(id);
     try {
       if (board.getMeta('profile') !== 'governance') throw new Error('not a governance election');
@@ -1041,6 +1136,7 @@ export class ElectionHost {
   }
 
   paperAudit(id: string, paperCounts: number[]): { confirmed: boolean; drawsExamined: number; note: string; arloCsv: string; softwareIndependent: false } {
+    this.require('read');
     const board = this.openBoard(id);
     const raw = board.getMeta('tally');
     const contest = board.getMeta('contest')!;
@@ -1062,6 +1158,7 @@ export class ElectionHost {
   }
 
   verify(id: string): { ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null; contests?: { id: string; title: string; results: number[] }[] } {
+    this.require('read');
     const board = this.openBoard(id);
     const raw = board.getMeta('tally');
     board.close();
@@ -1109,6 +1206,7 @@ export class ElectionHost {
     contestId?: string;
     note: string;
   } | null {
+    this.require('read');
     if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('hash must be 64 hex characters');
     const located = this.openAcceptedBoard(id, hash);
     if (!located) return null;
@@ -1186,6 +1284,7 @@ export class ElectionHost {
 
   /** Recover the signature for a hash the voter already holds. No plaintext is returned. */
   acceptance(id: string, hash: string): { hash: string; sigHex: string; signerPubHex: string } | null {
+    this.require('read');
     const board = this.openBoard(id);
     const spec = this.specOf(board);
     try {
@@ -1209,9 +1308,63 @@ export class ElectionHost {
 
   /** Sign the checkpoint the board currently holds. The casting process is the caller that can sign. */
   signCheckpoint(id: string, anchoredAt: string, contestId?: string): SignedRoot {
+    this.require('cast');
     const board = contestId ? this.openLeaf(id, contestId) : this.openBoard(id);
     try {
       return board.signRoot(anchoredAt);
+    } finally {
+      board.close();
+    }
+  }
+
+  /**
+   * Ask the casting process to sign the closed board and store that signature.
+   * This process reads the casting bearer. It does not read the signing secret.
+   */
+  signPublished(id: string): { signed: SignedRoot; leaves?: { contestId: string; signed: SignedRoot }[] } {
+    this.require('cast');
+    const board = this.openBoard(id);
+    try {
+      const phase = board.getMeta('phase');
+      if (phase !== 'closed' && phase !== 'tallying' && phase !== 'published') throw new Error('checkpoint is signed after close');
+      const anchoredAt = board.getMeta('anchoredAt');
+      if (!anchoredAt) throw new Error('close did not record an anchor time');
+      const spec = this.specOf(board);
+      if (!spec) {
+        const signed = castingSignRoot(this.dir(id), anchoredAt);
+        if (!DurableBoard.verifySignedRoot(signed, anchoredAt)) throw new Error('checkpoint signature rejected');
+        if (signed.root !== board.root() || signed.seq !== board.size()) throw new Error('checkpoint does not match the board');
+        writeCheckpoint(this.dir(id), undefined, signed, anchoredAt);
+        return { signed };
+      }
+      const leaves: { contestId: string; signed: SignedRoot }[] = [];
+      for (const leaf of leafContests(spec)) {
+        const leafBoard = this.openLeaf(id, leaf.id);
+        try {
+          const signed = castingSignRoot(this.dir(id), anchoredAt, leaf.id);
+          if (!DurableBoard.verifySignedRoot(signed, anchoredAt)) throw new Error('checkpoint signature rejected');
+          if (signed.root !== leafBoard.root() || signed.seq !== leafBoard.size()) throw new Error('checkpoint does not match the board');
+          writeCheckpoint(this.dir(id), leaf.id, signed, anchoredAt);
+          leaves.push({ contestId: leaf.id, signed });
+        } finally {
+          leafBoard.close();
+        }
+      }
+      if (leaves.length < 1) throw new Error('checkpoint had no contest');
+      return { signed: leaves[0]!.signed, leaves };
+    } finally {
+      board.close();
+    }
+  }
+
+  /** The tally that was already stored. This does not decrypt and does not read coordinator.key. */
+  publishedTranscript(id: string): { results: number[]; ok: boolean; transcriptJson: string; contests?: { id: string; title: string; results: number[] }[] } {
+    this.require('read');
+    const board = this.openBoard(id);
+    try {
+      const existing = board.getMeta('tally');
+      if (!existing) throw new Error('no published transcript');
+      return JSON.parse(existing) as { results: number[]; ok: boolean; transcriptJson: string; contests?: { id: string; title: string; results: number[] }[] };
     } finally {
       board.close();
     }
@@ -1221,6 +1374,34 @@ export class ElectionHost {
     if (this.delegatesCasting(id)) return castingSignRoot(this.dir(id), at);
     return this.signCheckpoint(id, at);
   }
+}
+
+function checkpointPath(electionDir: string, contestId?: string): string {
+  return path.join(electionDir, contestId ? `checkpoint-${contestId}.json` : 'checkpoint.json');
+}
+
+function writeCheckpoint(electionDir: string, contestId: string | undefined, signed: SignedRoot, anchoredAt: string): void {
+  const dest = checkpointPath(electionDir, contestId);
+  const tmp = `${dest}.tmp`;
+  const body = { ...signed, anchoredAt, ...(contestId ? { contestId } : {}) };
+  writeFileSync(tmp, `${JSON.stringify(body)}\n`, { mode: 0o644 });
+  renameSync(tmp, dest);
+}
+
+function readCheckpoint(electionDir: string, contestId: string | undefined, anchoredAt: string, root: string, size: number): SignedRoot | null {
+  const dest = checkpointPath(electionDir, contestId);
+  if (!existsSync(dest)) return null;
+  let parsed: SignedRoot & { anchoredAt?: string };
+  try {
+    parsed = JSON.parse(readFileSync(dest, 'utf8')) as SignedRoot & { anchoredAt?: string };
+  } catch {
+    return null;
+  }
+  if (parsed.root !== root || parsed.seq !== size || parsed.anchoredAt !== anchoredAt) return null;
+  if (typeof parsed.sigHex !== 'string' || typeof parsed.signerPubHex !== 'string') return null;
+  const signed: SignedRoot = { seq: parsed.seq, root: parsed.root, sigHex: parsed.sigHex, signerPubHex: parsed.signerPubHex };
+  if (!DurableBoard.verifySignedRoot(signed, anchoredAt)) return null;
+  return signed;
 }
 
 export { conflictingHistory };

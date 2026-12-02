@@ -5,8 +5,8 @@
 // is a shared host trust boundary.
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ensureSigner } from './remote-signer.ts';
 import { ElectionHost } from './service.ts';
@@ -48,7 +48,13 @@ const requested = Number(arg('--port'));
 if (!Number.isInteger(requested) || requested < 0 || requested > 65535) throw new Error('bad port');
 
 const electionDir = path.join(dataDir, electionId);
-const token = readFileSync(path.join(electionDir, 'casting', 'auth.token'), 'utf8').trim();
+const tokenPath = path.join(electionDir, 'casting', 'auth.token');
+if (!existsSync(tokenPath)) {
+  mkdirSync(path.dirname(tokenPath), { recursive: true });
+  writeFileSync(tokenPath, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 });
+  chmodSync(tokenPath, 0o600);
+}
+const token = readFileSync(tokenPath, 'utf8').trim();
 if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('casting auth token is malformed');
 const signer = ensureSigner(electionDir);
 const host = new ElectionHost(dataDir, 'casting');

@@ -163,9 +163,15 @@ Chromium at 1280×900 opened Research and displayed `vvp-ristretto-1 · ristrett
 
 Chromium at 1280×900 selected the synthetic election, rejected an unknown hash, and after close displayed `Accepted: true. Published: true. Included: true.` The page hashed the returned payload and reported that it matched. The earlier pass on the same election, before the close request, displayed `Published: false`. At 390×844 the Check inclusion button was visible. The only console error was the intentional 404 for the unknown hash.
 
+## 2026-12-02 — process split for registrar, cast, and coordinator
+
+`packages/host` `npm test` passed, and `npm run test:split` passed. The default `src/main.ts` starts four processes on one kernel: public reads, a registrar gateway, a cast gateway, and a coordinator. Create launches the per-election casting and registrar processes without reading their bearer files. After create, enroll, cast, close, a public board read, and a checkpoint, the public process and the coordinator still had `registrarTokenReads` 0 and `castingTokenReads` 0. The registrar process had read its own bearer. The cast process had read its own bearer. `coordinatorKeyReads` stayed 0 until the tally, which returned `[1, 0]`. A public POST to cast returned 403. A coordinator POST to the roster returned 403. Close left the public board signature null until the cast process wrote `checkpoint.json`. That signature verified. A forged root at the same size was `conflictingHistory` and failed `verifySignedRoot`. Dropping the published payload made `acceptedButOmitted` true. The same acceptance hash was 404 on a second election. A new public process, started later on the same data directory, still found the acceptance. The inclusion response contained the ciphertext and not the voter secret. It does not show that the whole record is complete. The processes share this user account. An administrator can still read the files. `trustBoundary` stayed `shared-host`. This is not Belenios separation and not a separate machine. `npm test` still runs one orchestrator, and that process still holds both bearers.
+
+Chromium at 1280×900 created a one-trustee society election, issued one pickup token, claimed a credential, and cast through the authority proxies. The create, transition, and checkpoint requests went to the coordinator or the cast process. The roster, claim, and freeze requests went to the registrar. The public origin did not receive those POSTs. Before close the bulletin showed `Published: false`. After close it showed `Published: true`, `Included: true`, and that the browser hash matched the payload. At 390×844 the Administration sentence about the shared kernel was visible, and so was the advance button. The page reported no console errors.
+
 ## Servers left running
 
-- Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree.
-- Platform: `http://127.0.0.1:5174`.
+- Public: `http://127.0.0.1:8787`. Registrar: `8788`. Cast: `8789`. Coordinator: `8790`. Data directory `/tmp/vvp-demo`.
+- Platform: `http://127.0.0.1:5174`, proxying those four ports.
 
 The demo data directory is outside the repo. Do not publish `board.sqlite`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paths } from './api';
+import { authorityPath, paths } from './api';
 import { PHASES, WORKSPACE_IDS } from './nav';
 
 describe('nav exports', () => {
@@ -56,6 +56,9 @@ describe('api paths', () => {
     expect(paths.researchExperiments()).toBe('/api/research/experiments');
     expect(paths.health()).toBe('/api/health');
     expect(paths.status()).toBe('/api/status');
+    expect(authorityPath('coordinator', '/api/elections')).toBe('/authority/coordinator/api/elections');
+    expect(authorityPath('registrar', paths.roster('ab12'))).toBe('/authority/registrar/api/elections/ab12/roster');
+    expect(authorityPath('cast', paths.cast('ab12'))).toBe('/authority/cast/api/elections/ab12/cast');
   });
 
   it('encodes election ids in paths', () => {

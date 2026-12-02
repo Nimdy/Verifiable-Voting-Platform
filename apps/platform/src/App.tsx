@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchJson as api, paths, type Election } from './api';
+import { authorityPath, fetchJson as api, paths, type Election } from './api';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { sha256 } from '@noble/hashes/sha256';
 import { audit, auditRanking, buildCastWasm, buildRankedCastWasm, freshCredential, governanceSignature } from './ballot';
@@ -53,7 +53,7 @@ export default function App() {
         {error && <p role="alert" className="mb-3 rounded border border-fail/40 bg-surface px-3 py-2 text-sm text-fail">{error}</p>}
         {info && <p className="mb-3 break-all rounded border border-pass/40 bg-surface px-3 py-2 text-sm text-pass">{info}</p>}
         {busy && <p className="mb-3 text-sm text-ink-faint">Working…</p>}
-        {tab === 'Elections' && <Elections onCreate={(body) => run(async () => { const created = await api<Election>('/api/elections', { method: 'POST', body: JSON.stringify(body) }); setId(created.id); setInfo(`Created ${created.id}`); })} />}
+        {tab === 'Elections' && <Elections onCreate={(body) => run(async () => { const created = await api<Election>(authorityPath('coordinator', '/api/elections'), { method: 'POST', body: JSON.stringify(body) }); setId(created.id); setInfo(`Created ${created.id}`); })} />}
         {tab === 'Administration' && <Admin election={selected} ids={elections.map((e) => e.id)} id={id} setId={setId} run={run} />}
         {tab === 'Voting' && <Vote election={selected} local={local} setLocal={setLocal} run={run} setInfo={setInfo} />}
         {tab === 'Trustees' && <Trustees election={selected} run={run} setInfo={setInfo} />}
@@ -142,6 +142,7 @@ function Admin({ election, ids, id, setId, run }: { election: Election | null; i
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Administration</h1>
+      <p className="text-sm text-ink-muted">Enrollment, casting, and tally run in separate processes on this host and share the kernel.</p>
       <label className="block text-sm">Election
         <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Select</option>
@@ -150,13 +151,19 @@ function Admin({ election, ids, id, setId, run }: { election: Election | null; i
       </label>
       {election && <p className="font-mono text-sm text-ink-muted">Phase {election.phase}. Next: {election.nextPhase ?? 'none'}. Ballots recorded: {election.numBallots}.</p>}
       {election?.leaves && <ul className="text-sm text-ink-muted">{election.leaves.map((leaf) => <li key={leaf.id}>{leaf.title}: {leaf.candidates.join(', ')} · accepted {leaf.numBallots}</li>)}</ul>}
-      {election?.nextPhase && <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => { await api(`/api/elections/${election.id}/transition`, { method: 'POST', body: JSON.stringify({ to: election.nextPhase }) }); })}>Advance to {election.nextPhase}</button>}
+      {election?.nextPhase && <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
+        const next = election.nextPhase;
+        if (!next) return;
+        if (next === 'opening') await api(authorityPath('registrar', `/api/elections/${election.id}/freeze`), { method: 'POST', body: '{}' });
+        await api(authorityPath('coordinator', `/api/elections/${election.id}/transition`), { method: 'POST', body: JSON.stringify({ to: next }) });
+        if (next === 'closed') await api(authorityPath('cast', `/api/elections/${election.id}/checkpoint`), { method: 'POST', body: '{}' });
+      })}>Advance to {election.nextPhase}</button>}
       <label className="block text-sm">Voter ids, one per line
         <textarea className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" rows={4} value={roster} onChange={(e) => setRoster(e.target.value)} />
       </label>
       <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
         if (!election) throw new Error('select an election');
-        const issued = await api<{ voterId: string; pickupToken: string }[]>(`/api/elections/${election.id}/roster`, { method: 'POST', body: JSON.stringify({ voterIds: roster.split(/\s+/).filter(Boolean) }) });
+        const issued = await api<{ voterId: string; pickupToken: string }[]>(authorityPath('registrar', `/api/elections/${election.id}/roster`), { method: 'POST', body: JSON.stringify({ voterIds: roster.split(/\s+/).filter(Boolean) }) });
         setTokens(issued);
       })}>Issue pickup tokens</button>
       {tokens.length > 0 && <ul className="space-y-1 font-mono text-xs text-ink-muted">{tokens.map((t) => <li key={t.voterId}>{t.voterId} {t.pickupToken}</li>)}</ul>}
@@ -220,7 +227,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
         const cred = freshCredential();
         const pub = (await import('@engine')).pointToHex(cred.pub);
-        await api(`/api/elections/${election.id}/claim`, { method: 'POST', body: JSON.stringify({ voterId, pickupToken: token, credentialPub: pub }) });
+        await api(authorityPath('registrar', `/api/elections/${election.id}/claim`), { method: 'POST', body: JSON.stringify({ voterId, pickupToken: token, credentialPub: pub }) });
         const row = { voterId, token, secret: cred.secret.toString(), pub };
         try { sessionStorage.setItem(credKey(election.id, voterId), JSON.stringify(row)); } catch { /* private mode */ }
         setHeld((prev) => ({ ...prev, [voterId]: row }));
@@ -246,7 +253,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
                   publicKey: election.publicKey,
                   selectionLimit: leaf.selectionLimit,
                 }, cred, choice);
-                const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+                const accepted = await api<{ acceptance?: { hash: string } }>(authorityPath('cast', `/api/elections/${election.id}/cast`), { method: 'POST', body: JSON.stringify(built.body) });
                 const hash = accepted.acceptance?.hash;
                 setInfo(hash
                   ? rememberAcceptance(election.id, hash, `${leaf.title}: encrypted ballot accepted. Signed acceptance ${hash} does not reveal the choice. It is not on the public log until close. The same credential can still vote in another contest.`)
@@ -262,12 +269,12 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
             const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
             if (election.profile === 'governance') {
               const sig = governanceSignature(election.id, election.contest, choice, cred);
-              await api(`/api/elections/${election.id}/governance-cast`, { method: 'POST', body: JSON.stringify({ voterId: active.voterId, choice, ...sig }) });
+              await api(authorityPath('cast', `/api/elections/${election.id}/governance-cast`), { method: 'POST', body: JSON.stringify({ voterId: active.voterId, choice, ...sig }) });
               setInfo(`Public governance vote for ${name} was signed and accepted. This profile reveals the choice.`);
               return;
             }
             const built = await buildCastWasm(election, cred, choice);
-            const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+            const accepted = await api<{ acceptance?: { hash: string } }>(authorityPath('cast', `/api/elections/${election.id}/cast`), { method: 'POST', body: JSON.stringify(built.body) });
             const hash = accepted.acceptance?.hash;
             setInfo(hash
               ? rememberAcceptance(election.id, hash, `Encrypted ballot accepted. The host did not receive the choice. Signed acceptance ${hash} is evidence the ballot was accepted. It does not reveal the choice. Accepted ballots are published at close, ordered by credential. Check this hash on the bulletin.`)
@@ -281,7 +288,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
         const built = await buildCastWasm(election, cred, 0);
         const honest = audit(election, built.selection, built.randomness, 0);
         const lied = audit(election, built.selection, built.randomness, 1);
-        await api(`/api/elections/${election.id}/spoil`, { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });
+        await api(authorityPath('cast', `/api/elections/${election.id}/spoil`), { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });
         setInfo(`Challenge of a ballot encrypted as ${election.candidates[0]}: honest audit ${honest}, lied claim ${lied}. That ballot id is now spoiled and cannot be cast.`);
       })}>Challenge a ballot for {election.candidates[0]}</button>}
     </div>
@@ -325,7 +332,7 @@ function RankedBallot({ election, active, run, setInfo }: {
           const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
           const built = await buildRankedCastWasm(election, cred, ranking);
           if ('ranking' in built.body) throw new Error('the cast body included the ranking');
-          const accepted = await api<{ acceptance?: { hash: string } }>(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
+          const accepted = await api<{ acceptance?: { hash: string } }>(authorityPath('cast', `/api/elections/${election.id}/cast`), { method: 'POST', body: JSON.stringify(built.body) });
           const hash = accepted.acceptance?.hash;
           setInfo(hash
             ? rememberAcceptance(election.id, hash, `Encrypted ranking accepted. Signed acceptance ${hash} does not reveal the order. Accepted ballots are published at close, ordered by credential. Check this hash on the bulletin.`)
@@ -338,7 +345,7 @@ function RankedBallot({ election, active, run, setInfo }: {
           const honest = auditRanking(election, built.ballot, built.randomness, ranking);
           const altered = ranking.map((rank) => (rank + 1) % election.candidates.length);
           const lied = auditRanking(election, built.ballot, built.randomness, altered);
-          await api(`/api/elections/${election.id}/spoil`, { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });
+          await api(authorityPath('cast', `/api/elections/${election.id}/spoil`), { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });
           setInfo(`Challenge of the displayed ranking: honest audit ${honest}, shifted ranking ${lied}. That ballot id is spoiled and cannot be cast.`);
         })}>Challenge this ranking</button>
       </div>
@@ -360,8 +367,8 @@ function Trustees({ election, run, setInfo }: { election: Election | null; run: 
       <ul className="space-y-1 font-mono text-xs text-ink-muted">{rows.map((r) => <li key={r.index}>#{r.index} {r.verificationKey.slice(0, 32)}…</li>)}</ul>
       {rows.length === 0 && <p className="text-sm text-ink-faint">No trustee keys loaded.</p>}
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white disabled:opacity-40" disabled={election.phase !== 'tallying' && election.phase !== 'published'} onClick={() => run(async () => {
-        const path = election.profile === 'governance' ? 'governance-tally' : 'tally';
-        const tally = await api<{ results: number[]; contests?: { title: string; results: number[] }[] }>(`/api/elections/${election.id}/${path}`, { method: 'POST', body: '{}' });
+        const tallyPath = election.profile === 'governance' ? 'governance-tally' : 'tally';
+        const tally = await api<{ results: number[]; contests?: { title: string; results: number[] }[] }>(authorityPath('coordinator', `/api/elections/${election.id}/${tallyPath}`), { method: 'POST', body: '{}' });
         setInfo(tally.contests
           ? tally.contests.map((leaf) => `${leaf.title} ${leaf.results.join(', ')}`).join(' · ')
           : `Tally ${tally.results.join(', ')}`);

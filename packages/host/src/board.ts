@@ -87,7 +87,7 @@ export class DurableBoard {
   readonly signerPub: Uint8Array;
 
   constructor(path: string, signer?: Uint8Array | ExternalSigner) {
-    this.db = new DatabaseSync(path);
+    this.db = new DatabaseSync(path, { timeout: 5000 });
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS entries (seq INTEGER PRIMARY KEY, payload BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);

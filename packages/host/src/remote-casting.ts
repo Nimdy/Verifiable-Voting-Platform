@@ -1,8 +1,7 @@
-// Starts the casting process for one election. This module holds the casting
-// bearer. It does not read the board signing secret. The casting process is
-// the one that asks the signer to sign. A host that also holds the registrar
-// bearer can still request enrollment and submit a ballot. Loopback on this
-// kernel is a shared host trust boundary.
+// Starts the casting process for one election. ensureCasting reads the casting
+// bearer and keeps it in this process. launchCasting does not read that file
+// and does not keep the bearer. Neither path reads the board signing secret.
+// Loopback on this kernel is a shared host trust boundary.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +18,21 @@ interface CastingProc {
 }
 
 const castings = new Map<string, CastingProc>();
+let tokenReads = 0;
+
+function noteTokenRead(): void {
+  tokenReads += 1;
+}
+
+/** Times this process read or created a casting bearer. */
+export function castingTokenReads(): number {
+  return tokenReads;
+}
+
+/** Bearers retained in this process. A launch does not add an entry. */
+export function castingBearerCacheSize(): number {
+  return castings.size;
+}
 
 const FETCH = `
 const url = process.argv[1];
@@ -100,6 +114,7 @@ function httpJson(url: string, token = '', body?: string): Record<string, unknow
 }
 
 function ensureToken(castingDir: string): string {
+  noteTokenRead();
   const primary = path.join(castingDir, 'auth.token');
   if (existsSync(primary)) {
     const token = readFileSync(primary, 'utf8').trim();
@@ -123,6 +138,7 @@ function tryAdopt(electionDir: string): CastingProc | null {
     throw new Error('casting health refused');
   }
   if (typeof health.signerPubHex !== 'string' || !/^[0-9a-f]{64}$/.test(health.signerPubHex)) throw new Error('casting health had no signer');
+  noteTokenRead();
   const token = readFileSync(path.join(castingDir, 'auth.token'), 'utf8').trim();
   return { pid, port, signerPubHex: health.signerPubHex, token, child: null };
 }
@@ -187,6 +203,57 @@ function current(electionDir: string): CastingProc {
 function post(electionDir: string, pathname: string, body: unknown): Record<string, unknown> {
   const proc = current(electionDir);
   return httpJson(`http://127.0.0.1:${proc.port}${pathname}`, proc.token, JSON.stringify(body));
+}
+
+export interface LaunchedCasting {
+  pid: number;
+  port: number;
+  signerPubHex: string;
+}
+
+/**
+ * Start the casting process and return only its public signer key.
+ * The child creates auth.token. This function does not read that file and
+ * does not store a bearer.
+ */
+export function launchCasting(electionDir: string): LaunchedCasting {
+  const key = electionKey(electionDir);
+  const castingDir = castingDirOf(key);
+  mkdirSync(castingDir, { recursive: true });
+  rmSync(path.join(castingDir, 'ready'), { force: true });
+  const electionId = path.basename(key);
+  const dataDir = path.dirname(key);
+  const tsx = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
+  const main = path.join(import.meta.dirname, 'casting-main.ts');
+  const errFd = openSync(path.join(castingDir, 'stderr.log'), 'a', 0o600);
+  const child = spawn(tsx, [main, '--data', dataDir, '--election', electionId, '--port', '0'], {
+    cwd: castingDir,
+    stdio: ['ignore', 'ignore', errFd],
+  });
+  closeSync(errFd);
+  if (!child.pid) throw new Error('casting did not start');
+  const pid = child.pid;
+  writeFileSync(path.join(castingDir, 'pid'), `${pid}\n`, { mode: 0o600 });
+  chmodSync(path.join(castingDir, 'pid'), 0o600);
+  try {
+    const ready = waitUntil(() => existsSync(path.join(castingDir, 'ready')) || dead(pid), 20000);
+    if (!ready || dead(pid) || !existsSync(path.join(castingDir, 'ready'))) {
+      const logged = existsSync(path.join(castingDir, 'stderr.log')) ? readFileSync(path.join(castingDir, 'stderr.log'), 'utf8') : '';
+      throw new Error(`casting exited before it was ready\n${logged.trim()}`);
+    }
+    const port = readNumber(path.join(castingDir, 'ready'));
+    if (!port) throw new Error('casting ready file was empty');
+    const health = httpJson(`http://127.0.0.1:${port}/health`);
+    if (health.role !== 'casting' || health.holdsCoordinatorKey !== false || health.holdsRegistrarKey !== false || health.holdsBoardSigner !== false || health.holdsSignerBearer !== true || typeof health.signerPubHex !== 'string') {
+      throw new Error('casting health refused');
+    }
+    return { pid, port, signerPubHex: health.signerPubHex };
+  } catch (err) {
+    if (!dead(pid)) {
+      try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    }
+    throw err;
+  }
 }
 
 export function ensureCasting(electionDir: string): { signerPubHex: string } {

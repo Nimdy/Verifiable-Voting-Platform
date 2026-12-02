@@ -2,6 +2,12 @@ function eid(id: string): string {
   return `/api/elections/${encodeURIComponent(id)}`;
 }
 
+/** A mutation is proxied to that role's process. The public process does not see the body. */
+export function authorityPath(role: 'registrar' | 'cast' | 'coordinator', apiPath: string): string {
+  if (!apiPath.startsWith('/')) throw new Error('authority path must start with /');
+  return `/authority/${role}${apiPath}`;
+}
+
 /** Paths the platform calls. Ids are encoded; plain ids are unchanged. */
 export const paths = {
   elections: () => '/api/elections',
@@ -104,22 +110,22 @@ export interface ExperimentBody {
 export const api = {
   listElections: () => requestJson(paths.elections()),
   createElection: (body: CreateElectionBody) =>
-    requestJson(paths.elections(), { method: 'POST', body: JSON.stringify(body) }),
+    requestJson(authorityPath('coordinator', paths.elections()), { method: 'POST', body: JSON.stringify(body) }),
   getElection: (id: string) => requestJson(paths.election(id)),
   transition: (id: string, to: string) =>
-    requestJson(paths.transition(id), { method: 'POST', body: JSON.stringify({ to }) }),
+    requestJson(authorityPath('coordinator', paths.transition(id)), { method: 'POST', body: JSON.stringify({ to }) }),
   roster: (id: string, voterIds: string[]) =>
-    requestJson(paths.roster(id), { method: 'POST', body: JSON.stringify({ voterIds }) }),
+    requestJson(authorityPath('registrar', paths.roster(id)), { method: 'POST', body: JSON.stringify({ voterIds }) }),
   trustees: (id: string) => requestJson(paths.trustees(id)),
-  tally: (id: string) => requestJson(paths.tally(id), { method: 'POST' }),
+  tally: (id: string) => requestJson(authorityPath('coordinator', paths.tally(id)), { method: 'POST' }),
   claim: (id: string, body: ClaimBody) =>
-    requestJson(paths.claim(id), { method: 'POST', body: JSON.stringify(body) }),
+    requestJson(authorityPath('registrar', paths.claim(id)), { method: 'POST', body: JSON.stringify(body) }),
   cast: (id: string, body: unknown) =>
-    requestJson(paths.cast(id), { method: 'POST', body: JSON.stringify(body) }),
+    requestJson(authorityPath('cast', paths.cast(id)), { method: 'POST', body: JSON.stringify(body) }),
   challenge: (id: string, body: ChallengeBody) =>
     requestJson(paths.challenge(id), { method: 'POST', body: JSON.stringify(body) }),
   spoil: (id: string, ballotId: string) =>
-    requestJson(paths.spoil(id), { method: 'POST', body: JSON.stringify({ ballotId }) }),
+    requestJson(authorityPath('cast', paths.spoil(id)), { method: 'POST', body: JSON.stringify({ ballotId }) }),
   transcript: (id: string) => requestJson(paths.transcript(id)),
   verify: (id: string) => requestJson(paths.verify(id)),
   board: (id: string) => requestJson(paths.board(id)),

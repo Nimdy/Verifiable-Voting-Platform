@@ -6,7 +6,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -77,7 +77,11 @@ const requested = Number(arg('--port'));
 if (!Number.isInteger(requested) || requested < 0 || requested > 65535) throw new Error('bad port');
 
 const tokenPath = path.join(dir, 'auth.token');
-if (!existsSync(tokenPath)) throw new Error('registrar auth token is missing');
+if (!existsSync(tokenPath)) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(tokenPath, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 });
+  chmodSync(tokenPath, 0o600);
+}
 const token = readFileSync(tokenPath, 'utf8').trim();
 if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('registrar auth token is malformed');
 

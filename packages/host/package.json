@@ -7,6 +7,7 @@
   "scripts": {
     "start": "tsx src/main.ts",
     "test": "tsx src/qualify.ts && tsx src/http-qualify.ts",
+    "test:split": "tsx src/split-qualify.ts",
     "test:pg": "tsx src/pg-qualify.ts"
   },
   "dependencies": {

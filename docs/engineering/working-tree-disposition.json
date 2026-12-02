@@ -275,7 +275,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal. 2026-12-02: a new election keeps the roster and the roll-signing key in a registrar process. Casting checks that signature and rejects a rewritten roll. Ballot acceptance for a new election runs in a casting process. The host still holds the registrar bearer and the casting bearer, so one operator can request enrollment and submit a ballot. This is not Belenios process separation."
+      "evidence": "Claim response and registrar sqlite lacked the credential secret in the HTTP rehearsal. 2026-12-02: a new election keeps the roster and the roll-signing key in a registrar process. Casting checks that signature and rejects a rewritten roll. Ballot acceptance for a new election runs in a casting process. The default supervisor's public process and coordinator process kept registrarTokenReads at 0 through enroll, freeze, cast, and close. The registrar process was the one that read the registrar bearer. npm test still runs one orchestrator that holds both bearers. The same user can still read the token file. This is not Belenios process separation and not an independent trust boundary."
     },
     {
       "number": 35,
@@ -283,7 +283,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close. The acceptance signature for a new election is produced by a signer process that only the casting process asks. The host does not store that signing secret. Stopping the casting process left the signer pid in place, and the restarted casting process still rejected a duplicate. The host holds the casting bearer."
+      "evidence": "Browser and HTTP casts had ciphertexts and no choice field. Duplicate cast refused. 2026-12-02: the cast writes a signed acceptance before the public log exists. Close publishes in credential order. qualify.ts detected a dropped leaf. Chromium saw boardRoot null during casting and a root after close. The acceptance signature for a new election is produced by a signer process that only the casting process asks. The host does not store that signing secret. Stopping the casting process left the signer pid in place, and the restarted casting process still rejected a duplicate. In the split rehearsal the cast process read the casting bearer and the public and coordinator processes stayed at castingTokenReads 0 after the cast, the close, and a board read. npm test still runs one orchestrator that holds that bearer. This is not a separate machine."
     },
     {
       "number": 36,
@@ -323,7 +323,7 @@
       "milestone": "M3",
       "baselineStatus": "not-started",
       "workingTreeStatus": "implemented",
-      "evidence": "Phase transitions are the control plane. Direct cast outside casting returns 400. 2026-12-02: a new election keeps the board signing secret in a signer process and the coordinator key in the host. The casting process holds the signer bearer and asks for the two board messages. The host holds the registrar bearer and the casting bearer. A shared kernel is not an independent trust boundary."
+      "evidence": "Phase transitions are the control plane. Direct cast outside casting returns 400. 2026-12-02: a new election keeps the board signing secret in a signer process. In the split rehearsal the coordinator process created the election, froze nothing itself, opened from roll-public.json, closed, and tallied [1, 0]. coordinatorKeyReads stayed 0 until the tally. That process did not read the registrar token or the casting token. It writes the local anchor witness key at close, so the witness is not independent. A shared kernel is not an independent trust boundary. npm test still runs one orchestrator that holds both bearers."
     },
     {
       "number": 41,
