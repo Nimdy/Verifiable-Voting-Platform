@@ -81,6 +81,76 @@ export interface CastBundle {
   };
 }
 
+/**
+ * Encrypt the bit layer in Rust/WASM and the exactly-one sum proof in the TypeScript reference.
+ * The Rust crate does not implement the sum proof. A missing WASM module throws.
+ */
+export async function buildCastWasm(
+  election: ElectionCrypto & { selectionLimit?: number },
+  credential: Credential,
+  choice: number,
+): Promise<CastBundle> {
+  const limit = election.selectionLimit ?? 1;
+  if (limit !== 1) {
+    throw new Error(`the Rust/WASM cast path supports one selection; this election asks for ${limit}`);
+  }
+  if (!Number.isInteger(choice) || choice < 0 || choice >= election.candidates.length) {
+    throw new Error(`choice ${choice} out of range`);
+  }
+  const { encryptBit } = await import('./wasm-crypto');
+  const { addCiphertexts, mod, N, proveSumEqual } = await import('@engine');
+  const pk = pointFromHex(election.publicKey);
+  const bits = [];
+  for (let j = 0; j < election.candidates.length; j++) {
+    bits.push(await encryptBit(election.publicKey, j === choice ? 1 : 0));
+  }
+  const enc = bits.map((bit) => ({ a: pointFromHex(bit.a), b: pointFromHex(bit.b) }));
+  const bitProofs = bits.map((bit) => ({
+    T0g: pointFromHex(bit.t0g),
+    T0h: pointFromHex(bit.t0h),
+    T1g: pointFromHex(bit.t1g),
+    T1h: pointFromHex(bit.t1h),
+    c0: BigInt(`0x${bit.c0}`),
+    c1: BigInt(`0x${bit.c1}`),
+    s0: BigInt(`0x${bit.s0}`),
+    s1: BigInt(`0x${bit.s1}`),
+  }));
+  const randomness = bits.map((bit) => mod(bit.randomness, N));
+  const sumRandomness = randomness.reduce((acc, r) => mod(acc + r, N), 0n);
+  const sumProof = proveSumEqual(pk, addCiphertexts(enc), sumRandomness, limit);
+  const selection: Selection = { enc, bitProofs, sumProof };
+  const ctx = electionContext(election.contest, pk, election.candidates);
+  const sig = sign(credential.secret, signingBytes(ctx, selection));
+  const id = bytesToHex(sha256(concatBytes(...selection.enc.flatMap((c) => [c.a.toRawBytes(), c.b.toRawBytes()]))));
+  return {
+    id,
+    selection,
+    randomness,
+    body: {
+      credentialPub: pointToHex(credential.pub),
+      enc: selection.enc.map((c) => ({ a: pointToHex(c.a), b: pointToHex(c.b) })),
+      bitProofs: selection.bitProofs.map((p) => ({
+        T0g: pointToHex(p.T0g),
+        T0h: pointToHex(p.T0h),
+        T1g: pointToHex(p.T1g),
+        T1h: pointToHex(p.T1h),
+        c0: p.c0.toString(10),
+        c1: p.c1.toString(10),
+        s0: p.s0.toString(10),
+        s1: p.s1.toString(10),
+      })),
+      sumProof: {
+        Tg: pointToHex(selection.sumProof.Tg),
+        Th: pointToHex(selection.sumProof.Th),
+        c: selection.sumProof.c.toString(10),
+        s: selection.sumProof.s.toString(10),
+      },
+      sigR: pointToHex(sig.R),
+      sigS: sig.s.toString(10),
+    },
+  };
+}
+
 /** Encrypt and sign in the browser. The wire body has ciphertexts and proofs, not the choice. */
 export function buildCast(
   election: ElectionCrypto & { selectionLimit?: number },

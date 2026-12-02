@@ -14,6 +14,8 @@ coverage/
 
 # Rust (for the future crates/ workspace)
 target/
+.lake/
+crates/vvp-crypto-wasm/pkg/
 **/*.rs.bk
 
 # Python (for the future verifier / RLA tooling)

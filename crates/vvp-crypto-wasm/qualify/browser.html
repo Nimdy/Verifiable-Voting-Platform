@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vvp Rust/WASM qualification</title>
+</head>
+<body>
+  <pre id="report">pending</pre>
+  <script type="module">
+    // This page loads only the wasm-bindgen package. It does not import the
+    // TypeScript reference. A load failure stays a failure.
+    const G = 'e2f2ae0a6abc4e71a884a961c500515f58e30b6aa582dd8db6a65945e08d2d76';
+    const H = 'b66dc28b63ecfbb83fa33aad8148a54f17757fce571ad6b8df258d3cfa2a777a';
+    const FIXTURE = '052958b36f57fbe3f907403307abc9726590b56e9fca809df62f9f1900fa2133';
+    const report = { ok: false, engine: 'rust-wasm', fallback: false };
+
+    function publish() {
+      document.getElementById('report').textContent = JSON.stringify(report);
+    }
+
+    function hexToBytes(hex) {
+      const out = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    }
+
+    function randHex(n) {
+      if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+        throw new Error('crypto.getRandomValues is missing');
+      }
+      const bytes = new Uint8Array(n);
+      globalThis.crypto.getRandomValues(bytes);
+      return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    try {
+      if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+        throw new Error('crypto.getRandomValues is missing');
+      }
+      let randomCalls = 0;
+      const original = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+      globalThis.crypto.getRandomValues = (array) => {
+        randomCalls += 1;
+        return original(array);
+      };
+
+      const wasmUrl = new URL('../pkg/web/vvp_crypto_wasm_bg.wasm', import.meta.url);
+      const response = await fetch(wasmUrl);
+      if (!response.ok) throw new Error(`wasm fetch ${response.status}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      report.magic = [bytes[0], bytes[1], bytes[2], bytes[3]];
+      if (bytes[0] !== 0 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+        throw new Error('wasm magic missing');
+      }
+      const compiled = await WebAssembly.compile(bytes);
+      report.exports = WebAssembly.Module.exports(compiled).map((item) => item.name);
+      if (!report.exports.includes('profile') || !report.exports.includes('hash_to_scalar_hex')) {
+        throw new Error('required wasm exports missing');
+      }
+
+      const mod = await import('../pkg/web/vvp_crypto_wasm.js');
+      await mod.default({ module_or_path: bytes });
+      report.profile = mod.profile();
+      report.pedersenH = mod.pedersen_h_hex();
+      const points = new Uint8Array(64);
+      points.set(hexToBytes(G), 0);
+      points.set(hexToBytes(H), 32);
+      report.hash = mod.hash_to_scalar_hex('ballot-bit', points);
+      if (report.profile !== 'vvp-ristretto-1') throw new Error('profile mismatch');
+      if (report.pedersenH !== H) throw new Error('Pedersen H mismatch');
+      if (report.hash !== FIXTURE) throw new Error('hash diverged from the frozen fixture');
+
+      let malformed = false;
+      try { mod.hash_to_scalar_hex('ballot-bit', points.slice(0, 31)); } catch { malformed = true; }
+      if (!malformed) throw new Error('malformed point buffer was accepted');
+
+      const wide = randHex(64);
+      const encrypted = mod.encrypt_hex(G, 1n, wide);
+      const [a, b] = encrypted.split(',');
+      const proof = mod.prove_bit_hex(G, a, b, 1, wide, randHex(64), randHex(64), randHex(64)).split(',');
+      if (mod.verify_bit_hex(G, a, b, ...proof) !== true) throw new Error('honest proof rejected');
+      const tampered = proof.slice();
+      tampered[6] = tampered[6].endsWith('00') ? `${tampered[6].slice(0, -2)}01` : `${tampered[6].slice(0, -2)}00`;
+      let rejected = false;
+      try { rejected = mod.verify_bit_hex(G, a, b, ...tampered) === false; } catch { rejected = true; }
+      if (!rejected) throw new Error('tampered proof accepted');
+      if (randomCalls < 4) throw new Error('crypto.getRandomValues was not used');
+      report.randomCalls = randomCalls;
+      report.ok = true;
+      publish();
+    } catch (err) {
+      report.ok = false;
+      report.error = err instanceof Error ? err.message : String(err);
+      publish();
+    }
+  </script>
+</body>
+</html>

@@ -24,16 +24,15 @@ The baseline matrix in `completion-matrix.json` is frozen at that commit. Curren
 - ElectionGuard interoperability of the ristretto profile. Rejected. A finite-field profile would be a separate pinned parameter set.
 - A new cipher from zeta zeros or prime tables. Rejected. Those values are public and are not entropy.
 - Treating the platform as quantum-resistant because a checkpoint could later use a post-quantum signature. Rejected. See `PQ_AND_FORMAL.md`.
-- Treating property checks as formal proofs. Rejected. Lean was not installed and was not run.
+- Treating property checks as formal proofs. Rejected. The Lean modules are an abstract model. They do not prove that the TypeScript, Rust, or PostgreSQL code refines that model.
 - Confirming a digital tally with a contradictory paper sample. The illustrative BRAVO check did not confirm. That is the result, not a failure of the test.
 
 ## Not done
 
 - pnpm/Turborepo monorepo (#12).
-- PostgreSQL board, ElectionGuard vectors, fuzzing, EIP-712, chain anchors, Arlo execution.
-- Docker. `Dockerfile` and `docker-compose.yml` exist and were not run. Docker Desktop's engine was reachable on 2026-12-02; the repo image was not built.
+- PostgreSQL is qualified only as a disposable `postgres:16` adapter (`npm run test:pg`). The host election path still uses SQLite. `Dockerfile` and `docker-compose.yml` were not run.
+- ElectionGuard vectors, libFuzzer, EIP-712, chain anchors, Arlo execution.
 - External review (#54), signed release (#55), real pilot (#56).
-- wasm-bindgen bindings (#22).
 - Distributed Selene (#72).
 - Hierarchical ballots are still the reference module only (#59).
 - Rust Pedersen DKG. The process split below is TypeScript.
@@ -49,7 +48,15 @@ Three OS processes on this kernel performed the same ceremony over HTTP. `POST /
 
 RFC 6962 consistency proofs for the 7-leaf example (`PROOF(3)=[c,d,g,l]`, `PROOF(4)=[l]`, `PROOF(6)=[i,j,k]`) verified with the RFC 9162 checker. A mutated proof failed. A signed acceptance whose hash is absent from the published leaves is detected. A second witness key signed a checkpoint and a reused board key was refused. SHA-256 collision resistance is an assumption, not a proof.
 
-Lean 4.16.0 is installed through elan. No proof has been checked yet.
+## 2026-12-02 — PostgreSQL adapter, Lean model, Rust/WASM execution
+
+`packages/host` `npm run test:pg` printed `postgres board qualification passed` against a disposable `postgres:16` container on `127.0.0.1:5433` with trust authentication and no password. The run covered duplicate rollback, one winner of two concurrent accepts, an aborted insert staying invisible, sort-key publication and omission, offline verification, conflicting histories of equal length, and survival of a Docker restart. The signer secret is not written to the database. This is not the repo compose file, not a production deployment, and not the host cast path. A crash between commit and the acceptance signature can leave an unsigned staged row.
+
+`formal/VvpFoundations` `lake build` printed `Build completed successfully` with Lean 4.16.0. The command is `export PATH="$HOME/.elan/bin:$PATH"; cd formal/VvpFoundations && lake build`. Grep of the Lean sources found no `sorry`. The theorems cover a phase successor, a natural-number length prefix (not the 4-byte encoder), nullifier insertion, a k=2 interpolation identity, an additive ciphertext toy, and the RFC 6962 consistency walk on an inductive collision-free hash. None of these is a proof that the deployed code implements the model. SHA-256 collision resistance is not proved.
+
+`crates/vvp-crypto` `cargo test` passed 13 tests. Six of those are fixed-seed property checks (malformed inputs, bit-proof tampering, hash separation, point-share combination, a wrong decryption share, small discrete logs). That harness is not libFuzzer and not a soundness proof.
+
+`crates/vvp-crypto-wasm` release-builds for `wasm32-unknown-unknown`. `wasm-bindgen` 0.2.100 wrote Node and web packages under `pkg/`, which is gitignored. `node-qualify.mts` passed: the ballot-bit fixture hash matched, a 31-byte buffer threw, encryption matched the TypeScript reference, and TypeScript `verifyBit` accepted the WASM proof. `browser-qualify.mjs` passed on Chromium at 1280×800 and 390×844: the fetched module began with `0061736d`, `profile` and `hash_to_scalar_hex` were exports, and a missing module stayed a failure without publishing the fixture. The platform voting workspace loaded the same module. A Chromium cast of "Vote Ada" was accepted by the host. Bit ciphertexts and bit proofs in that cast came from Rust/WASM using `crypto.getRandomValues`. The exactly-one sum proof is still the TypeScript reference, because the Rust crate does not implement it. Randomness is not drawn inside the Rust crate.
 
 ## Servers left running
 

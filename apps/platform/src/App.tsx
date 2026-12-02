@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchJson as api, type Election } from './api';
-import { audit, buildCast, freshCredential, governanceSignature } from './ballot';
+import { audit, buildCastWasm, freshCredential, governanceSignature } from './ballot';
 import { zeroMagnitudes } from './zeta';
 import { runElection, verifyTranscript } from '@engine';
 
@@ -144,16 +144,30 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
   const [voterId, setVoterId] = useState('ada');
   const [token, setToken] = useState('');
   const [held, setHeld] = useState<Record<string, LocalVoter>>({});
+  const [engine, setEngine] = useState('Rust/WASM engine has not been checked.');
   useEffect(() => {
     if (!election) return;
     setHeld(readStored(election.id));
   }, [election?.id]);
+  useEffect(() => {
+    let cancelled = false;
+    import('./wasm-crypto')
+      .then((mod) => mod.loadWasmEngine())
+      .then((report) => {
+        if (!cancelled) setEngine(`Rust/WASM ${report.profile} loaded. Fixture hash ${report.hashBallotBitGH.slice(0, 16)}… Bit proofs run in that module. The exactly-one sum proof is still the TypeScript reference.`);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setEngine(`Rust/WASM failed closed: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    return () => { cancelled = true; };
+  }, []);
   if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
   const active = held[voterId] ?? (local?.voterId === voterId ? local : null);
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Voting</h1>
       <p className="text-sm text-ink-muted">{election.contest} · {election.phase} · {election.profile}</p>
+      <p className="text-sm text-ink-muted">{engine}</p>
       <label className="block text-sm">Voter id<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={voterId} onChange={(e) => setVoterId(e.target.value)} /></label>
       <label className="block text-sm">Pickup token<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2 font-mono" value={token} onChange={(e) => setToken(e.target.value)} /></label>
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => run(async () => {
@@ -178,7 +192,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
               setInfo(`Public governance vote for ${name} was signed and accepted. This profile reveals the choice.`);
               return;
             }
-            const built = buildCast(election, cred, choice);
+            const built = await buildCastWasm(election, cred, choice);
             await api(`/api/elections/${election.id}/cast`, { method: 'POST', body: JSON.stringify(built.body) });
             setInfo(`Encrypted ballot accepted. The host did not receive the choice. Ballot id ${built.id.slice(0, 16)}…`);
           })}>Vote {name}</button>
@@ -187,7 +201,7 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
       {election.profile !== 'governance' && <button className="rounded border border-line px-4 py-2 text-sm" onClick={() => run(async () => {
         if (!active) throw new Error('claim a credential in this browser first');
         const cred = { secret: BigInt(active.secret), pub: (await import('@engine')).pointFromHex(active.pub) };
-        const built = buildCast(election, cred, 0);
+        const built = await buildCastWasm(election, cred, 0);
         const honest = audit(election, built.selection, built.randomness, 0);
         const lied = audit(election, built.selection, built.randomness, 1);
         await api(`/api/elections/${election.id}/spoil`, { method: 'POST', body: JSON.stringify({ ballotId: built.id }) });

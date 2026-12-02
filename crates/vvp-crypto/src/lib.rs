@@ -362,6 +362,9 @@ fn hex_val(c: u8) -> Result<u8, &'static str> {
 }
 
 #[cfg(test)]
+mod properties;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

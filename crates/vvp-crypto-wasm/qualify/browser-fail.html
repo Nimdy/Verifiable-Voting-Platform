@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vvp Rust/WASM fail closed</title>
+</head>
+<body>
+  <pre id="report">pending</pre>
+  <script type="module">
+    const report = { ok: false, engine: 'failed', fallback: false };
+    try {
+      const mod = await import('../pkg/web/vvp_crypto_wasm.js');
+      await mod.default(new URL('./missing.wasm', import.meta.url));
+      report.error = 'initialization succeeded against a missing module';
+    } catch (err) {
+      report.error = err instanceof Error ? err.message : String(err);
+    }
+    document.getElementById('report').textContent = JSON.stringify(report);
+  </script>
+</body>
+</html>

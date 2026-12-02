@@ -1,0 +1,15 @@
+[package]
+name = "vvp-crypto-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "wasm-bindgen entry points for vvp-crypto. Randomness is supplied by the caller."
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+curve25519-dalek = { version = "4.1.3", default-features = false, features = ["alloc", "precomputed-tables"] }
+vvp-crypto = { path = "../vvp-crypto" }
+wasm-bindgen = "=0.2.100"

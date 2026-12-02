@@ -1,6 +1,7 @@
 {
   "baselineCommit": "783bf0782ec4b4964018d9cd16ef0382800fc066",
   "observed": "2026-12-01",
+  "revised": "2026-12-02",
   "githubIssuesClosed": false,
   "note": "workingTreeStatus uses implemented, verified, research-only, externally-blocked, failed, untested, or the baseline value when this session did not move the issue. verified means a command or browser walk on this machine exercised the claim. It is not an external certification.",
   "issues": [
@@ -122,7 +123,7 @@
       "milestone": "M1",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "cargo test pins G and Pedersen H. wasm32-unknown-unknown release rlib rebuilt 2026-12-01. No JS binding."
+      "evidence": "cargo test passed 13 tests on 2026-12-02, including the generator and Pedersen H pins. The wasm-bindgen binding is issue #22."
     },
     {
       "number": 16,
@@ -138,7 +139,7 @@
       "milestone": "M1",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Rust rejects a ciphertext of 2. One Rust bit proof is accepted by TypeScript verifyBit. Not a fuzz campaign."
+      "evidence": "Rust rejects a ciphertext of 2. Fixed-seed tests reject tampered responses. node-qualify.mts: TypeScript verifyBit accepted a WASM-produced bit proof. Not a fuzz campaign and not a soundness proof."
     },
     {
       "number": 18,
@@ -177,8 +178,8 @@
       "title": "Compile vvp-crypto to WASM with a typed JS/TS binding",
       "milestone": "M1",
       "baselineStatus": "not-started",
-      "workingTreeStatus": "implemented",
-      "evidence": "wasm32 rlib builds. wasm-bindgen TypeScript bindings do not exist."
+      "workingTreeStatus": "verified",
+      "evidence": "2026-12-02: wasm-bindgen 0.2.100 node and web packages executed. node-qualify.mts matched the frozen ballot-bit hash and the TypeScript ciphertext. browser-qualify.mjs fetched a module whose first bytes were 0061736d in Chromium at 1280 and 390. The voting workspace loaded vvp-ristretto-1 and the host accepted one WASM-encrypted cast. The sum proof is still TypeScript. pkg/ is generated and not committed. GitHub CI was not run."
     },
     {
       "number": 23,
@@ -209,8 +210,8 @@
       "title": "Add fuzzing/property tests for proof soundness in Rust",
       "milestone": "M1",
       "baselineStatus": "not-started",
-      "workingTreeStatus": "not-started",
-      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+      "workingTreeStatus": "implemented",
+      "evidence": "2026-12-02: crates/vvp-crypto/src/properties.rs fixed-seed checks passed inside cargo test. They reject malformed inputs and tampered bit proofs. This is not libFuzzer and not a proof of soundness."
     },
     {
       "number": 27,
@@ -249,8 +250,8 @@
       "title": "Implement the postgres-log BulletinBoard adapter (default)",
       "milestone": "M2",
       "baselineStatus": "not-started",
-      "workingTreeStatus": "untested",
-      "evidence": "docker-compose.yml mentions Postgres and was not executed. No Postgres server was qualified."
+      "workingTreeStatus": "implemented",
+      "evidence": "2026-12-02: npm run test:pg passed against disposable postgres:16 on 127.0.0.1:5433 (trust auth, no password). Duplicate rollback, concurrent duplicate rejection, aborted-transaction invisibility, sort-key publication, omission, offline verify, conflicting equal-length histories, and a Docker restart were exercised. The host election path still uses SQLite. docker-compose.yml was not run. Not a production deployment."
     },
     {
       "number": 32,
@@ -290,7 +291,7 @@
       "milestone": "M3",
       "baselineStatus": "implemented",
       "workingTreeStatus": "implemented",
-      "evidence": "Vite/React platform, not Next.js and not WASM crypto. Chromium walkthrough passed."
+      "evidence": "Vite/React, not Next.js. 2026-12-02 Chromium: the voting workspace loaded Rust/WASM vvp-ristretto-1 from a fetched wasm module and the host accepted Vote Ada. The exactly-one sum proof is still TypeScript. A missing module is fail-closed in the standalone qualification page."
     },
     {
       "number": 37,
