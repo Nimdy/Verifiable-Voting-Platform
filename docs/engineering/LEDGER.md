@@ -125,6 +125,10 @@ The qualification read the casting health report: role `casting`, no coordinator
 
 The host still holds the registrar bearer and the casting bearer. A host operator can request enrollment and submit a ballot. That is not Belenios separation. The processes share this kernel. `GET /api/status` still reports `trustBoundary: shared-host`. Separate files on one machine are not independent trust boundaries. This was not run on separate machines. Postgres is still not the host board.
 
+## 2026-12-02 — Postgres adapter re-run
+
+`packages/host` `npm run test:pg` printed `postgres board qualification passed`. The disposable container `vvp-pg-test` was already running `postgres:16` on `127.0.0.1:5433` with trust authentication and no password. The script restarted that container and the committed marker and the four published leaves were still there. The run again covered duplicate rollback, one winner of two concurrent accepts, an aborted insert staying invisible, sort-key publication and omission, offline verification, conflicting histories of equal length, and survival of the restart. The signer secret is not written to the database. This is not the repo compose file, not the host cast path, and not a production deployment. The host election board is still the SQLite file.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. That process was started before the casting split and was not restarted.
