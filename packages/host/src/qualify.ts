@@ -7,7 +7,10 @@ import { issueCredential } from '../../../reference/src/credentials.ts';
 import { encryptSelection } from '../../../reference/src/election.ts';
 import { sign } from '../../../reference/src/credentials.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
+import { bytesToHex } from '@noble/hashes/utils';
 import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { coordinatorKey } from '../../roles/src/remote-dkg.ts';
+import { spawnPreparedTrustee, stopLive, writeTrusteeNode, type LiveTrustee } from './remote-trustees.ts';
 import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestCsv } from '../../../reference/src/rla.ts';
 import { acceptedButOmitted, merkleHash, verifyInclusion, inclusionProof, conflictingHistory, DurableBoard } from './board.ts';
 import { assertTransition } from './lifecycle.ts';
@@ -21,6 +24,7 @@ const check = (name: string, fn: () => void) => {
 
 const dir = mkdtempSync(path.join(tmpdir(), 'vvp-host-'));
 const host = new ElectionHost(dir);
+const outside: LiveTrustee[] = [];
 
 try {
 check('illegal phase skip is rejected', () => {
@@ -244,7 +248,58 @@ check('governance vote is public and a second vote is rejected', () => {
   assert.equal(g.secretBallot, false);
 });
 
+const outsideKey = coordinatorKey();
+const outsideUrls: string[] = [];
+for (let index = 1; index <= 3; index += 1) {
+  const trusteeDir = path.join(dir, 'outside', String(index));
+  writeTrusteeNode(trusteeDir, index, 3, 2, bytesToHex(outsideKey.pub));
+  const running = await spawnPreparedTrustee(trusteeDir);
+  outside.push(running);
+  outsideUrls.push(running.url);
+}
+const external = await host.create({
+  contest: 'Outside',
+  candidates: ['Ada', 'Grace'],
+  trustees: 3,
+  threshold: 2,
+  profile: 'society',
+  trusteeUrls: outsideUrls,
+  coordinatorSecretHex: bytesToHex(outsideKey.secret),
+});
+check('the host does not learn the directory of a trustee it did not start', () => {
+  assert.equal(existsSync(path.join(dir, external.id, 'trustees')), false);
+  const record = JSON.parse(readFileSync(path.join(dir, external.id, 'trustees-public.json'), 'utf8')) as {
+    trustBoundary: string;
+    trustees: { dir: string }[];
+  };
+  assert.equal(record.trustBoundary, 'shared-host');
+  assert.equal(record.trustees.every((row) => row.dir === ''), true);
+});
+host.transition(external.id, 'registration');
+const outsideVoter = issueCredential();
+const [outsideToken] = host.enroll(external.id, ['ada']);
+host.claim(external.id, outsideToken!.voterId, outsideToken!.pickupToken, pointToHex(outsideVoter.pub));
+host.transition(external.id, 'opening');
+host.transition(external.id, 'casting');
+host.cast(external.id, castFor(host.public(external.id), outsideVoter, 0));
+host.transition(external.id, 'closed');
+host.transition(external.id, 'tallying');
+const outsideTally = await host.tally(external.id);
+check('a tally can use trustees the host did not spawn', () => {
+  assert.deepEqual(outsideTally.results, [1, 0]);
+  const shares = readdirSync(path.join(dir, 'outside')).map((name) => {
+    const parsed = JSON.parse(readFileSync(path.join(dir, 'outside', name, 'share.json'), 'utf8')) as { share: string };
+    return parsed.share;
+  });
+  const boardText = readFileSync(path.join(dir, external.id, 'board.sqlite')).toString('latin1');
+  for (const share of shares) {
+    assert.equal(outsideTally.transcriptJson.includes(share), false);
+    assert.equal(boardText.includes(share), false);
+  }
+});
+
 } finally {
+  await stopLive(outside);
   await host.closeTrustees();
   rmSync(dir, { recursive: true, force: true });
 }

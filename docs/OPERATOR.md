@@ -41,7 +41,7 @@ npx --prefix reference tsx reference/scripts/check-rust-bit.mts
 
 ## Run
 
-Use an empty data directory. `board.sqlite` contains the board operator's signing secret. Do not publish that file. `coordinator.key` can request decryption and is not a trustee share. Trustee shares live in each trustee directory, written by that process. A development host on this machine can still read those files because the processes share a kernel. That is not a separate machine.
+Use an empty data directory. `board.sqlite` contains the board operator's signing secret. Do not publish that file. `coordinator.key` can request decryption and is not a trustee share. Trustee shares live in each trustee directory, written by that process. A development host on this machine can still read those files because the processes share a kernel. That is not a separate machine. `create` can instead be given `trusteeUrls` and `coordinatorSecretHex` for trustees that are already running. Loopback URLs stay labeled `shared-host`.
 
 ```bash
 mkdir -p /tmp/vvp-demo

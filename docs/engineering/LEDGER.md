@@ -83,6 +83,8 @@ Chromium at 1280×900 opened Research, recomputed the five zeta magnitudes, and 
 
 `packages/host` `npm test` passed. Creating an election now runs the existing Pedersen ceremony in separate trustee processes. The host stores the joint commitments, the verification keys, and a coordinator key. It does not write `trustee.sqlite` and it does not read the trustee share files. The qualification stopped those processes, started them again from their directories, retired trustee 1, and tallied with trustees 2 and 3. The result was `[2, 1]`. The published transcript, the board file, the public ceremony, the DKG transcript, and the coordinator key did not contain the share decimals. The Python verifier accepted that transcript. `GET /api/status` says this process does not hold trustee shares and that a shared kernel is not an independent trust boundary. This was not run on separate machines. The joint scalar was not assembled. Registrar, casting, the bulletin board, and verification still run inside the host.
 
+The same qualification also started three trustees outside the host, passed only their URLs and the coordinator secret into `create`, and tallied one ballot as `[1, 0]`. The election directory contained no trustee directory. The URLs were loopback, so the record stayed `shared-host`. A non-loopback deployment was not run.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`.

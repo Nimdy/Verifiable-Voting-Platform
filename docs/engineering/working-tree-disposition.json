@@ -299,7 +299,7 @@
       "milestone": "M3",
       "baselineStatus": "verified",
       "workingTreeStatus": "verified",
-      "evidence": "Host npm test created an election with the roles Pedersen processes, restarted them, retired trustee 1, and tallied [2, 1] from trustees 2 and 3. The host files did not contain the share decimals. The Python verifier accepted the transcript. Shared kernel, not separate machines. The joint scalar was not assembled."
+      "evidence": "Host npm test ran Pedersen DKG in trustee processes, restarted them, retired trustee 1, and tallied [2, 1] from trustees 2 and 3. A second election took only URLs for trustees the host did not spawn and tallied [1, 0]. The host files did not contain the share decimals. Loopback, so the boundary stayed shared-host. The joint scalar was not assembled."
     },
     {
       "number": 38,

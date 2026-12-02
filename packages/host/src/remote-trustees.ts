@@ -10,12 +10,15 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { pointFromHex, pointToHex, scalarFromDecimal, type Point } from '../../../reference/src/group.ts';
 import { verifyDecryption, type DecProof } from '../../../reference/src/proofs.ts';
 import { verificationKeyAt } from '../../../reference/src/threshold.ts';
-import { SHARED_HOST_NOTE } from '../../roles/src/config.ts';
+import { boundaryNote, SHARED_HOST_NOTE } from '../../roles/src/config.ts';
 import { coordinatorKey, requestDecryption, runRemoteDkg, type CoordinatorKey } from '../../roles/src/remote-dkg.ts';
 
 export interface TrusteeEndpoint {
   index: number;
+  /** Empty when this host did not create the process. */
   dir: string;
+  /** Stable only for a trustee this host did not start. */
+  url: string;
   signPub: string;
 }
 
@@ -27,7 +30,7 @@ export interface PublicTrustees {
   verificationKeys: { index: number; verificationKey: string }[];
   trustees: TrusteeEndpoint[];
   coordinatorPub: string;
-  trustBoundary: 'shared-host';
+  trustBoundary: 'shared-host' | 'separate-machine';
   trustBoundaryNote: string;
 }
 
@@ -35,7 +38,7 @@ export interface LiveTrustee {
   index: number;
   url: string;
   dir: string;
-  child: ChildProcess;
+  child: ChildProcess | null;
 }
 
 const PUBLIC_NAME = 'trustees-public.json';
@@ -134,7 +137,7 @@ export async function establishTrustees(electionDir: string, n: number, k: numbe
       };
       if (health.holdsJointSecret !== false) throw new Error('trustee claimed the joint secret');
       if (health.trustBoundary !== 'shared-host') throw new Error('loopback trustees cannot claim a separate-machine boundary');
-      trustees.push({ index: row.index, dir: row.dir, signPub: health.signPub });
+      trustees.push({ index: row.index, dir: row.dir, url: '', signPub: health.signPub });
     }
     const record: PublicTrustees = {
       qualified: ceremony.qualified,
@@ -157,12 +160,83 @@ export async function establishTrustees(electionDir: string, n: number, k: numbe
   }
 }
 
+function isUp(row: LiveTrustee): boolean {
+  return row.child === null || row.child.exitCode === null;
+}
+
+function boundaryFor(urls: string[]): { trustBoundary: PublicTrustees['trustBoundary']; trustBoundaryNote: string } {
+  const loopback = urls.every((url) => {
+    const host = new URL(url).hostname;
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  });
+  if (loopback) return { trustBoundary: 'shared-host', trustBoundaryNote: SHARED_HOST_NOTE };
+  const remote = urls.every((url) => {
+    const host = new URL(url).hostname;
+    return host !== '127.0.0.1' && host !== 'localhost' && host !== '::1';
+  });
+  if (!remote) throw new Error('refusing a mix of loopback and non-loopback trustees');
+  return { trustBoundary: 'separate-machine', trustBoundaryNote: boundaryNote('separate-machine') };
+}
+
+/** Use trustees someone else already started. This host does not learn their directories. */
+export async function adoptRunningTrustees(
+  electionDir: string,
+  urls: string[],
+  coordinator: CoordinatorKey,
+  k: number,
+): Promise<{ record: PublicTrustees; live: LiveTrustee[] }> {
+  writeCoordinator(electionDir, coordinator);
+  const ceremony = await runRemoteDkg(urls, k, coordinator, path.join(electionDir, 'dkg-public.json'));
+  const commitments = ceremony.jointCommitments.map((hex) => pointFromHex(hex));
+  for (const row of ceremony.verificationKeys) {
+    const derived = pointToHex(verificationKeyAt(commitments, row.index));
+    if (derived !== row.verificationKey) throw new Error('verification key does not match the joint commitments');
+  }
+  const trustees: TrusteeEndpoint[] = [];
+  const live: LiveTrustee[] = [];
+  for (const url of urls) {
+    const health = await fetch(`${url}/health`).then((res) => res.json()) as {
+      index: number;
+      signPub: string;
+      holdsJointSecret: boolean;
+      trustBoundary: string;
+    };
+    if (health.holdsJointSecret !== false) throw new Error('trustee claimed the joint secret');
+    trustees.push({ index: health.index, dir: '', url, signPub: health.signPub });
+    live.push({ index: health.index, url, dir: '', child: null });
+  }
+  const boundary = boundaryFor(urls);
+  const record: PublicTrustees = {
+    qualified: ceremony.qualified,
+    retired: [],
+    publicKey: ceremony.publicKey,
+    jointCommitments: ceremony.jointCommitments,
+    verificationKeys: ceremony.verificationKeys.map((row) => ({ index: row.index, verificationKey: row.verificationKey })),
+    trustees,
+    coordinatorPub: bytesToHex(coordinator.pub),
+    ...boundary,
+  };
+  writePublicTrustees(electionDir, record);
+  return { record, live };
+}
+
 export async function ensureLive(record: PublicTrustees, current: LiveTrustee[]): Promise<LiveTrustee[]> {
   const retired = new Set(record.retired);
-  const live = current.filter((row) => row.child.exitCode === null && !retired.has(row.index));
+  const live = current.filter((row) => isUp(row) && !retired.has(row.index));
   for (const endpoint of record.trustees) {
     if (retired.has(endpoint.index)) continue;
     if (live.some((row) => row.index === endpoint.index)) continue;
+    if (!endpoint.dir) {
+      if (!endpoint.url) continue;
+      try {
+        const health = await fetch(`${endpoint.url}/health`);
+        if (!health.ok) continue;
+      } catch {
+        continue;
+      }
+      live.push({ index: endpoint.index, url: endpoint.url, dir: '', child: null });
+      continue;
+    }
     const spawned = await spawnTrustee(endpoint.dir);
     spawned.index = endpoint.index;
     live.push(spawned);
@@ -199,7 +273,7 @@ export async function collectDecryptionShares(
   for (const index of record.qualified) {
     if (quorum.length >= k) break;
     if (retired.has(index)) continue;
-    const node = live.find((row) => row.index === index && row.child.exitCode === null);
+    const node = live.find((row) => row.index === index && isUp(row));
     const endpoint = record.trustees.find((row) => row.index === index);
     if (!node || !endpoint) continue;
     const vk = verificationKeyAt(commitments, index);
@@ -233,12 +307,32 @@ export async function collectDecryptionShares(
   return quorum;
 }
 
+export function writeTrusteeNode(dir: string, index: number, n: number, k: number, coordinatorPubHex: string): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'node.json'), `${JSON.stringify({
+    index,
+    n,
+    k,
+    boundary: 'shared-host',
+    coordinatorPubs: [coordinatorPubHex],
+  })}\n`);
+}
+
+/** Start a trustee directory this host did not create. Tests and operators use this. */
+export async function spawnPreparedTrustee(dir: string): Promise<LiveTrustee> {
+  const spawned = await spawnTrustee(dir);
+  const health = await fetch(`${spawned.url}/health`).then((res) => res.json()) as { index: number };
+  spawned.index = health.index;
+  return spawned;
+}
+
 export async function stopLive(live: LiveTrustee[]): Promise<void> {
-  for (const row of live) {
-    if (row.child.exitCode === null) row.child.kill('SIGTERM');
+  const owned = live.filter((row) => row.child !== null);
+  for (const row of owned) {
+    if (row.child!.exitCode === null) row.child!.kill('SIGTERM');
   }
   await new Promise((resolve) => setTimeout(resolve, 300));
-  for (const row of live) {
-    if (row.child.exitCode === null) row.child.kill('SIGKILL');
+  for (const row of owned) {
+    if (row.child!.exitCode === null) row.child!.kill('SIGKILL');
   }
 }

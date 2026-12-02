@@ -9,7 +9,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils';
+import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
+import { ed25519 } from '@noble/curves/ed25519';
 import {
   pointFromHex, pointToHex, scalarFromDecimal, type Point,
 } from '../../../reference/src/group.ts';
@@ -19,7 +20,7 @@ import {
 import { verifyBit, verifySumEqual, type BitProof, type SumProof } from '../../../reference/src/proofs.ts';
 import { combineShares } from '../../../reference/src/threshold.ts';
 import {
-  collectDecryptionShares, ensureLive, establishTrustees, loadCoordinator, readPublicTrustees,
+  adoptRunningTrustees, collectDecryptionShares, ensureLive, establishTrustees, loadCoordinator, readPublicTrustees,
   retireIndex, stopLive, trusteeHealth, type LiveTrustee,
 } from './remote-trustees.ts';
 import { verifySig, sign, type Signature, type Credential } from '../../../reference/src/credentials.ts';
@@ -39,8 +40,16 @@ export const Manifest = z.object({
   threshold: z.number().int().min(1),
   profile: z.enum(['society', 'governance', 'polling-place']),
   selectionLimit: z.number().int().min(1).max(6).default(1),
+  trusteeUrls: z.array(z.string().url()).optional(),
+  coordinatorSecretHex: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 }).refine((m) => m.threshold <= m.trustees, { message: 'threshold cannot exceed trustees' })
-  .refine((m) => m.selectionLimit < m.candidates.length, { message: 'selection limit must be smaller than the candidate count' });
+  .refine((m) => m.selectionLimit < m.candidates.length, { message: 'selection limit must be smaller than the candidate count' })
+  .refine((m) => (m.trusteeUrls === undefined) === (m.coordinatorSecretHex === undefined), {
+    message: 'external trustees require the coordinator secret, and a spawned ceremony must not be given one',
+  })
+  .refine((m) => m.trusteeUrls === undefined || m.trusteeUrls.length === m.trustees, {
+    message: 'trustee URL count must match the trustee count',
+  });
 
 export type ManifestIn = z.input<typeof Manifest>;
 
@@ -139,7 +148,12 @@ export class ElectionHost {
     const id = randomBytes(8).toString('hex');
     const dir = path.join(this.dataDir, id);
     mkdirSync(dir, { recursive: true });
-    const session = await establishTrustees(dir, m.trustees, m.threshold);
+    const session = m.trusteeUrls
+      ? await adoptRunningTrustees(dir, m.trusteeUrls, {
+        secret: hexToBytes(m.coordinatorSecretHex!),
+        pub: ed25519.getPublicKey(hexToBytes(m.coordinatorSecretHex!)),
+      }, m.threshold)
+      : await establishTrustees(dir, m.trustees, m.threshold);
     this.sessions.set(id, session.live);
     try {
       const board = new DurableBoard(path.join(dir, 'board.sqlite'));
