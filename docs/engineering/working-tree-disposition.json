@@ -531,7 +531,7 @@
       "milestone": "M7",
       "baselineStatus": "not-started",
       "workingTreeStatus": "research-only",
-      "evidence": "formal/VvpFoundations lake build succeeded on Lean 4.16.0 with no sorry. The theorems are an abstract model and do not refine the TypeScript, Rust, or PostgreSQL code. Property tests are not proofs."
+      "evidence": "GET /api/research/formal read 26 theorem names and reported checked false, lakeRan false, sorryCount 0, and refinesImplementation false. POST lean-foundations ran lake build on Lean 4.16.0, exited 0, and printed Build completed successfully. Chromium displayed lean-foundations: pass, Formally verified: false, and Refines the voting code: false. The build checks the abstract model. It does not show that the TypeScript, Rust, or PostgreSQL code refines the model. Property tests are not proofs."
     },
     {
       "number": 72,

@@ -124,6 +124,64 @@ try {
     assert.equal(result.quantumResistantBallots, false);
     assert.equal(result.activatedInVoting, false);
   });
+  const formal = await call('GET', '/api/research/formal');
+  check('the formal catalog is a source read and not a refinement', () => {
+    assert.equal(formal.status, 200);
+    assert.equal(formal.json.isolatedFromElections, true);
+    assert.equal(formal.json.formallyVerified, false);
+    assert.equal(formal.json.checked, false);
+    assert.equal(formal.json.lakeRan, false);
+    assert.equal(formal.json.refinesImplementation, false);
+    assert.equal(formal.json.sorryCount, 0);
+    assert.match(String(formal.json.note), /do not prove that the TypeScript, Rust, or PostgreSQL code refines the model/);
+    const theorems = formal.json.theorems as { name: string; module: string; bindsTo: string }[];
+    const names = theorems.map((theorem) => theorem.name).sort();
+    assert.deepEqual(names, [
+      'different_lists_differ',
+      'draft_only_registration',
+      'duplicate_rejected',
+      'fresh_inserted',
+      'g_is_left_pair',
+      'homomorphic',
+      'insert_preserves_uniqueness',
+      'inserted_contains',
+      'lambda_values',
+      'legal_iff',
+      'length_prefix_injective',
+      'mutated_proof_fails',
+      'no_direct_draft_to_casting',
+      'one_share_is_not_the_secret',
+      'prefix_bound_is_two_to_32',
+      'proof_3',
+      'proof_4',
+      'proof_6',
+      'published_has_no_successor',
+      'reconstruct_points_1_and_2',
+      'registration_follows_draft',
+      'rfc_example_verifies',
+      'same_size_accepts',
+      'same_size_rejects_a_different_root',
+      'smaller_new_size_is_rejected',
+      'successor_is_unique',
+    ]);
+    assert.equal(theorems.every((theorem) => theorem.bindsTo.length > 0 && !theorem.bindsTo.startsWith('no implementation')), true);
+  });
+  const lean = await call('POST', '/api/research/experiments', { experiment: 'lean-foundations' });
+  check('lake build checks the abstract model and does not refine the code', () => {
+    assert.equal(lean.status, 200);
+    assert.equal(lean.json.formallyVerified, false);
+    assert.equal(lean.json.refinesImplementation, false);
+    assert.equal(lean.json.activatedInVoting, false);
+    const record = lean.json.record as { status: string; result: { pass: boolean; exitCode: number; sorryCount: number; theoremCount: number; refinesImplementation: boolean; lakeRan: boolean; stdoutTail: string; stderrTail: string } };
+    assert.equal(record.status, 'pass');
+    assert.equal(record.result.pass, true);
+    assert.equal(record.result.exitCode, 0);
+    assert.equal(record.result.sorryCount, 0);
+    assert.equal(record.result.theoremCount, 26);
+    assert.equal(record.result.refinesImplementation, false);
+    assert.equal(record.result.lakeRan, true);
+    assert.match(`${record.result.stdoutTail}\n${record.result.stderrTail}`, /Build completed successfully/);
+  });
   const scenarios = await call('GET', '/api/adversary/scenarios');
   check('adversary scenarios stay off a live election', () => {
     assert.equal(scenarios.status, 200);

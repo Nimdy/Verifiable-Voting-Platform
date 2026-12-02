@@ -9,6 +9,7 @@ import { runMillerBachExperiment } from '../../../packages/research/src/miller-b
 import { measureCheckpoint } from '../../../packages/research/src/checkpoint-pq.mjs';
 import { measureCompression } from '../../../packages/research/src/compression.mjs';
 import { runExperiment } from '../../../packages/research/src/experiments.mjs';
+import { readFormalCatalog, runLeanFoundations } from './formal-catalog.ts';
 
 interface AtlasEntry {
   id: string;
@@ -39,6 +40,12 @@ const EXPERIMENTS: Record<string, () => ExperimentRecord> = {
     usesSeedForSecrets: false,
     seed: 'synthetic-transcript-32',
   }, () => measureCompression()) as ExperimentRecord,
+  'lean-foundations': () => runExperiment({
+    hypothesis: 'lake build of formal/VvpFoundations exits 0 and the Lean sources contain no sorry. The build checks the abstract model only.',
+    accessesLiveElection: false,
+    usesSeedForSecrets: false,
+    seed: 'lean-toolchain-v4.16.0',
+  }, () => runLeanFoundations()) as ExperimentRecord,
 };
 
 function disposition(entry: AtlasEntry): 'cited' | 'demonstrated' | 'unresolved' | 'rejected' {
@@ -66,6 +73,10 @@ export function handleResearch(method: string, url: URL, bodyText: string | null
         entries,
       },
     };
+  }
+
+  if (method === 'GET' && url.pathname === '/api/research/formal') {
+    return { status: 200, body: readFormalCatalog() };
   }
 
   if (method === 'GET' && url.pathname === '/api/research/zeros') {
@@ -121,6 +132,7 @@ export function handleResearch(method: string, url: URL, bodyText: string | null
         experiment: parsed.experiment,
         isolatedFromElections: true,
         formallyVerified: false,
+        refinesImplementation: false,
         activatedInVoting: false,
         record,
       },

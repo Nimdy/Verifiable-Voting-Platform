@@ -145,6 +145,12 @@ Chromium at 1280×900 opened the Research workspace through the dev server on po
 
 Chromium at 1280×900 opened Adversary and displayed `Passed: true`, `Formally verified: false`, `Coercion resistant: false`, and the five ok lines. At 390×844 the button was visible. The page reported no console errors.
 
+## 2026-12-02 — Lean catalog on the research host
+
+`packages/host` `npx tsx src/http-qualify.ts` passed. `apps/platform` `npm run typecheck` and `npm test` passed. `GET /api/research/formal` read 26 theorem names from `formal/VvpFoundations` and reported `checked: false`, `lakeRan: false`, `sorryCount: 0`, and `refinesImplementation: false`. `POST /api/research/experiments` with `lean-foundations` ran `~/.elan/bin/lake build` in that directory. The build exited 0 and printed `Build completed successfully`. The response kept `formallyVerified: false`, `refinesImplementation: false`, `sorryCount: 0`, and `theoremCount: 26`. A source read is not a proof check. The build checks the abstract model. It does not show that the TypeScript, Rust, or PostgreSQL code refines that model.
+
+Chromium at 1280×900 opened Research. The catalog banner said `Checked by lake: false` and `Refines the voting code: false`, and listed `Phase.lean · legal_iff`. Check Lean foundations displayed `lean-foundations: pass`, `Formally verified: false`, and `Refines the voting code: false`. At 390×844 the button was visible. The page reported no console errors.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. It was restarted onto this working tree.

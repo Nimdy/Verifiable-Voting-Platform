@@ -462,6 +462,7 @@ function Adversary() {
 function Research() {
   const [atlas, setAtlas] = useState<{ id: string; disposition: string; statement: string; limitation: string }[] | null>(null);
   const [atlasError, setAtlasError] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; note: string; theorems: { name: string; module: string; bindsTo: string }[] } | null>(null);
   const [rows, setRows] = useState<{ t: number; magnitude: number }[] | null>(null);
   const [lab, setLab] = useState('No experiment in this session.');
   const [labBusy, setLabBusy] = useState(false);
@@ -470,17 +471,20 @@ function Research() {
     api<{ entries: { id: string; disposition: string; statement: string; limitation: string }[] }>('/api/research/atlas')
       .then((body) => setAtlas(body.entries))
       .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
+    api<{ checked: boolean; refinesImplementation: boolean; sorryCount: number; note: string; theorems: { name: string; module: string; bindsTo: string }[] }>('/api/research/formal')
+      .then((body) => setCatalog(body))
+      .catch((err: unknown) => setAtlasError(err instanceof Error ? err.message : String(err)));
   }, []);
 
   const runNamed = (experiment: string) => {
     setLabBusy(true);
-    api<{ experiment: string; formallyVerified: boolean; record: { status: string; hypothesis: string; negativeResult: string; result: Record<string, unknown> } }>('/api/research/experiments', {
+    api<{ experiment: string; formallyVerified: boolean; refinesImplementation: boolean; record: { status: string; hypothesis: string; negativeResult: string; result: Record<string, unknown> } }>('/api/research/experiments', {
       method: 'POST',
       body: JSON.stringify({ experiment }),
     }).then((body) => {
       const result = body.record.result;
       setLab([
-        `${body.experiment}: ${body.record.status}. Formally verified: ${body.formallyVerified}.`,
+        `${body.experiment}: ${body.record.status}. Formally verified: ${body.formallyVerified}. Refines the voting code: ${body.refinesImplementation}.`,
         body.record.hypothesis,
         body.record.negativeResult ? `Negative result: ${body.record.negativeResult}` : 'The frozen sample met its own pass condition.',
         JSON.stringify(result, null, 2),
@@ -493,7 +497,7 @@ function Research() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Mathematics lab</h1>
-      <p className="text-sm text-ink-muted">These controls ask the host research handler. That handler does not open an election directory. A number on this page is the handler&apos;s return value. None of these rows is a formal proof.</p>
+      <p className="text-sm text-ink-muted">These controls ask the host research handler. That handler does not open an election directory. A number on this page is the handler&apos;s return value. None of these rows is a formal proof. A lake build checks the abstract model. It does not show that the voting code refines that model.</p>
       {atlasError && <p className="text-sm text-ink">{atlasError}</p>}
       {!atlas && !atlasError && <p className="text-sm text-ink-faint">Loading the atlas.</p>}
       {atlas && (
@@ -507,6 +511,20 @@ function Research() {
           ))}
         </ul>
       )}
+      {catalog && (
+        <section className="space-y-2">
+          <h2 className="text-base">Formal catalog</h2>
+          <p className="text-sm text-ink-muted">Checked by lake: {String(catalog.checked)}. Refines the voting code: {String(catalog.refinesImplementation)}. Sorry count: {catalog.sorryCount}. {catalog.note}</p>
+          <ul className="space-y-2">
+            {catalog.theorems.map((theorem) => (
+              <li key={`${theorem.module}:${theorem.name}`} className="rounded border border-line px-3 py-2">
+                <p className="font-mono text-sm text-ink">{theorem.module} · {theorem.name}</p>
+                <p className="text-xs text-ink-muted">{theorem.bindsTo}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={() => {
         api<{ computed: boolean; terms: number; provesRh: boolean; rows: { t: number; magnitude: number }[] }>('/api/research/zeros?recompute=1&terms=80')
           .then((body) => { if (body.computed && body.provesRh === false) setRows(body.rows); })
@@ -518,6 +536,7 @@ function Research() {
         <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('miller-bach')}>Run Miller–Bach sample</button>
         <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('checkpoint')}>Run checkpoint sample</button>
         <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('compression')}>Run compression sample</button>
+        <button className="rounded border border-line px-4 py-2 text-sm" disabled={labBusy} onClick={() => runNamed('lean-foundations')}>Check Lean foundations</button>
       </div>
       <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-sm text-ink">{labBusy ? 'Running research…' : lab}</pre>
     </div>
