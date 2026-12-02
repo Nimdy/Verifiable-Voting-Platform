@@ -1,0 +1,10 @@
+{
+  "name": "@vvp/research",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Standalone mathematics and cryptography research lab. Public mathematics only. No election machinery and no cipher.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
