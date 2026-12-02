@@ -411,7 +411,7 @@
       "milestone": "M6",
       "baselineStatus": "not-started",
       "workingTreeStatus": "implemented",
-      "evidence": "Host signs the board root locally. No EVM, Cosmos, or Bitcoin adapter."
+      "evidence": "Host signs the board root locally. Close also appends that root to anchor/log.json through the reference transparency log. The host holds anchor/validator.key, so the witness is not independent, and one local file does not reveal a second history. No EVM, Cosmos, or Bitcoin adapter."
     },
     {
       "number": 52,

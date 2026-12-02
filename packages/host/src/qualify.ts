@@ -11,7 +11,8 @@ import { encryptRanking, rankedSigningBytes } from '../../../reference/src/ranke
 import { sign } from '../../../reference/src/credentials.ts';
 import { electionContext, signingBytes } from '../../../reference/src/codec.ts';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
-import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { G, mul, pointFromHex, pointToHex } from '../../../reference/src/group.ts';
+import { logHead, verifyRootAnchored } from '../../../reference/src/anchorlog.ts';
 import type { BitProof, SumProof } from '../../../reference/src/proofs.ts';
 import { coordinatorKey } from '../../roles/src/remote-dkg.ts';
 import { spawnPreparedTrustee, stopLive, writeTrusteeNode, type LiveTrustee } from './remote-trustees.ts';
@@ -278,6 +279,34 @@ check('close publishes a merkle root', () => {
   assert.ok(closed.boardRoot && closed.boardRoot.length === 64);
 });
 
+check('close anchors the board root and not the ballot', () => {
+  const electionDir = path.join(dir, election.id);
+  const raw = readFileSync(path.join(electionDir, 'anchor', 'log.json'), 'utf8');
+  const entries = JSON.parse(raw) as { commitment: { boardRoot: string; paperManifestRoot?: string } }[];
+  const secret = readFileSync(path.join(electionDir, 'anchor', 'validator.key'), 'utf8').trim();
+  const signerKey = readFileSync(path.join(electionDir, 'signer', 'signer.key'), 'utf8').trim();
+  const validatorPub = pointToHex(mul(G, BigInt(secret)));
+  const payload = host.boardView(election.id).entries[0]!.payloadHex;
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]!.commitment.boardRoot, closed.boardRoot);
+  assert.equal(entries[0]!.commitment.paperManifestRoot, undefined);
+  assert.equal(raw.includes(secret), false);
+  assert.equal(raw.includes(signerKey), false);
+  assert.equal(raw.includes(payload.slice(0, 80)), false);
+  assert.equal(raw.includes(creds[0]!.secret.toString(10)), false);
+  const pinned = verifyRootAnchored(JSON.parse(raw), closed.boardRoot!, {
+    validators: [validatorPub],
+    expectLength: 1,
+    expectHead: logHead(JSON.parse(raw)),
+  });
+  assert.equal(pinned.ok, true);
+  const truncated = verifyRootAnchored(JSON.parse(raw), closed.boardRoot!, { validators: [validatorPub], expectLength: 2 });
+  assert.equal(truncated.ok, false);
+  const mutated = JSON.parse(raw) as { commitment: { boardRoot: string } }[];
+  mutated[0]!.commitment.boardRoot = '11'.repeat(32);
+  assert.equal(verifyRootAnchored(mutated, closed.boardRoot!, { validators: [validatorPub] }).ok, false);
+});
+
 check('every signed acceptance is in the published log and a dropped leaf is detected', () => {
   const view = host.boardView(election.id);
   const leaves = view.entries.map((entry) => Uint8Array.from(entry.payloadHex.match(/../g)!.map((byte) => parseInt(byte, 16))));
@@ -502,6 +531,8 @@ const clubClosed = host.public(club.id);
 check('close commits every leaf root, including a contest with no ballots', () => {
   assert.equal(clubClosed.boardRoot?.length, 64);
   assert.equal(clubClosed.leaves?.every((leaf) => leaf.boardRoot?.length === 64), true);
+  const anchored = JSON.parse(readFileSync(path.join(dir, club.id, 'anchor', 'log.json'), 'utf8')) as { commitment: { boardRoot: string } }[];
+  assert.equal(anchored[0]?.commitment.boardRoot, clubClosed.boardRoot);
   const minutes = host.boardView(club.id, 'minutes');
   assert.equal(minutes.size, 0);
   assert.equal(minutes.root, clubClosed.leaves?.find((leaf) => leaf.id === 'minutes')?.boardRoot);

@@ -129,6 +129,10 @@ The host still holds the registrar bearer and the casting bearer. A host operato
 
 `packages/host` `npm run test:pg` printed `postgres board qualification passed`. The disposable container `vvp-pg-test` was already running `postgres:16` on `127.0.0.1:5433` with trust authentication and no password. The script restarted that container and the committed marker and the four published leaves were still there. The run again covered duplicate rollback, one winner of two concurrent accepts, an aborted insert staying invisible, sort-key publication and omission, offline verification, conflicting histories of equal length, and survival of the restart. The signer secret is not written to the database. This is not the repo compose file, not the host cast path, and not a production deployment. The host election board is still the SQLite file.
 
+## 2026-12-02 — local root anchor
+
+`packages/host` `npm test` passed. Closing an election with a public root now appends one entry to `anchor/log.json` through the existing reference `AnchorLog`. The entry is the contest name, the 64-hex board root, a signer-asserted time, and a Schnorr signature from `anchor/validator.key`. A hierarchical close anchors the bundle root. The qualification checked that the log verifies with the validator on the allowlist, that a pinned length of 2 fails on the one-entry log, and that a mutated root fails. The log file did not contain the validator secret, the board signing secret, a credential secret, or the first 80 hex characters of a ballot payload. The host writes and holds the validator key. This witness is not an independent party. The length check used a pin the test itself supplied. One local file still does not reveal a second history that was never shown to it. No EVM, Cosmos, or Bitcoin adapter was added. The anchor is not load-bearing.
+
 ## Servers left running
 
 - Host: `http://127.0.0.1:8787` with `VVP_DATA=/tmp/vvp-demo`. That process was started before the casting split and was not restarted.

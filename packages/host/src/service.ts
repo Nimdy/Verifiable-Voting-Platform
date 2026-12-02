@@ -45,6 +45,7 @@ import { ensureSigner, stopSigner, stopSignersUnder } from './remote-signer.ts';
 import { castingCast, castingSignRoot, ensureCasting, stopCasting, stopCastingsUnder } from './remote-casting.ts';
 import { ensureRegistrar, registrarClaim, registrarEnroll, registrarFreeze, stopRegistrar, stopRegistrarsUnder } from './remote-registrar.ts';
 import { verifyRoll, type RollVoter } from './roll-signature.ts';
+import { writeLocalAnchor } from './local-anchor.ts';
 import { assertTransition, nextPhase, type Phase } from './lifecycle.ts';
 
 const ContestNode = z.object({
@@ -502,6 +503,14 @@ export class ElectionHost {
           this.flushPending(board);
         }
       }
+      if (to === 'closed') {
+        const root = this.closedRoot(id, board);
+        if (root) {
+          const anchoredAt = new Date().toISOString();
+          board.setMeta('anchoredAt', anchoredAt);
+          writeLocalAnchor(this.dir(id), board.getMeta('contest')!, root, anchoredAt);
+        }
+      }
       if (to === 'published') {
         if (!board.getMeta('tally')) throw new Error('tally before publish');
         board.freeze();
@@ -518,6 +527,23 @@ export class ElectionHost {
       board.close();
     }
     return this.public(id);
+  }
+
+  /** The root close will show. An empty single board has no public root. */
+  private closedRoot(id: string, board: DurableBoard): string | null {
+    const spec = this.specOf(board);
+    if (!spec) return board.size() > 0 ? board.root() : null;
+    const roots: string[] = [];
+    for (const leaf of leafContests(spec)) {
+      const leafBoard = this.openLeaf(id, leaf.id);
+      try {
+        if (leafBoard.getMeta('published') !== '1') return null;
+        roots.push(leafBoard.root());
+      } finally {
+        leafBoard.close();
+      }
+    }
+    return roots.length > 0 ? bundleRoot(roots) : null;
   }
 
   /**
