@@ -56,6 +56,14 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+function readableError(err: unknown): string {
+  if (err && typeof err === 'object' && 'issues' in err && Array.isArray((err as { issues: unknown }).issues)) {
+    const text = (err as { issues: { message?: string }[] }).issues.map((issue) => issue.message).filter((message): message is string => Boolean(message)).join(' ');
+    if (text) return text;
+  }
+  return err instanceof Error ? err.message : 'error';
+}
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   const raw = JSON.stringify(body);
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -225,7 +233,7 @@ export function startServer(host: ElectionHost, port: number, bind = '127.0.0.1'
       }
       send(res, 404, { error: 'not found' });
     } catch (err) {
-      send(res, 400, { error: err instanceof Error ? err.message : 'error' });
+      send(res, 400, { error: readableError(err) });
     }
   });
   return new Promise((resolve) => {

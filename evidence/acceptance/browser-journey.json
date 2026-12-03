@@ -1,0 +1,386 @@
+{
+  "generatedAt": "2026-12-03T14:55:37.689Z",
+  "origin": "http://127.0.0.1:5174",
+  "results": [
+    {
+      "id": "visual-1920x1080-Elections",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-elections.png\",\"h1\":\"Elections\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Administration",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-administration.png\",\"h1\":\"Administration\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Voting",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-voting.png\",\"h1\":\"Voting\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Trustees",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-trustees.png\",\"h1\":\"Trustees\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Verification",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-verification.png\",\"h1\":\"Verification\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Bulletin",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-bulletin.png\",\"h1\":\"Bulletin board\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Paper",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-paper.png\",\"h1\":\"Paper record\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Adversary",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-adversary.png\",\"h1\":\"Adversary lab\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-Research",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-research.png\",\"h1\":\"Mathematics lab\",\"navHeight\":2382,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1920x1080-System",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1920x1080-system.png\",\"h1\":\"System\",\"navHeight\":1080,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Elections",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-elections.png\",\"h1\":\"Elections\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Administration",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-administration.png\",\"h1\":\"Administration\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Voting",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-voting.png\",\"h1\":\"Voting\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Trustees",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-trustees.png\",\"h1\":\"Trustees\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Verification",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-verification.png\",\"h1\":\"Verification\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Bulletin",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-bulletin.png\",\"h1\":\"Bulletin board\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Paper",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-paper.png\",\"h1\":\"Paper record\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Adversary",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-adversary.png\",\"h1\":\"Adversary lab\",\"navHeight\":900,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-Research",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-research.png\",\"h1\":\"Mathematics lab\",\"navHeight\":2382,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1440x900-System",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1440x900-system.png\",\"h1\":\"System\",\"navHeight\":1020,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Elections",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-elections.png\",\"h1\":\"Elections\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Administration",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-administration.png\",\"h1\":\"Administration\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Voting",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-voting.png\",\"h1\":\"Voting\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Trustees",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-trustees.png\",\"h1\":\"Trustees\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Verification",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-verification.png\",\"h1\":\"Verification\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Bulletin",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-bulletin.png\",\"h1\":\"Bulletin board\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Paper",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-paper.png\",\"h1\":\"Paper record\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Adversary",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-adversary.png\",\"h1\":\"Adversary lab\",\"navHeight\":800,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-Research",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-research.png\",\"h1\":\"Mathematics lab\",\"navHeight\":2382,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-1280x800-System",
+      "disposition": "passed",
+      "detail": "{\"file\":\"1280x800-system.png\",\"h1\":\"System\",\"navHeight\":1020,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Elections",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-elections.png\",\"h1\":\"Elections\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Administration",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-administration.png\",\"h1\":\"Administration\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Voting",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-voting.png\",\"h1\":\"Voting\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Trustees",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-trustees.png\",\"h1\":\"Trustees\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Verification",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-verification.png\",\"h1\":\"Verification\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Bulletin",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-bulletin.png\",\"h1\":\"Bulletin board\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Paper",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-paper.png\",\"h1\":\"Paper record\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Adversary",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-adversary.png\",\"h1\":\"Adversary lab\",\"navHeight\":1024,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-Research",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-research.png\",\"h1\":\"Mathematics lab\",\"navHeight\":2852,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-768x1024-System",
+      "disposition": "passed",
+      "detail": "{\"file\":\"768x1024-system.png\",\"h1\":\"System\",\"navHeight\":1068,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Elections",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-elections.png\",\"h1\":\"Elections\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Administration",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-administration.png\",\"h1\":\"Administration\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Voting",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-voting.png\",\"h1\":\"Voting\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Trustees",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-trustees.png\",\"h1\":\"Trustees\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Verification",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-verification.png\",\"h1\":\"Verification\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Bulletin",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-bulletin.png\",\"h1\":\"Bulletin board\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Paper",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-paper.png\",\"h1\":\"Paper record\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Adversary",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-adversary.png\",\"h1\":\"Adversary lab\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-Research",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-research.png\",\"h1\":\"Mathematics lab\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "visual-390x844-System",
+      "disposition": "passed",
+      "detail": "{\"file\":\"390x844-system.png\",\"h1\":\"System\",\"navHeight\":109,\"mainOverflow\":false,\"docOverflow\":false}"
+    },
+    {
+      "id": "invalid-threshold",
+      "disposition": "passed",
+      "detail": "[ { \"code\": \"custom\", \"message\": \"threshold cannot exceed trustees\", \"path\": [] } ]"
+    },
+    {
+      "id": "invalid-blank-contest",
+      "disposition": "failed",
+      "detail": "blank contest was accepted"
+    },
+    {
+      "id": "create-threshold-election",
+      "disposition": "passed",
+      "detail": "8c2d8c6be88db4a2"
+    },
+    {
+      "id": "wasm-network",
+      "disposition": "passed",
+      "detail": "[{\"url\":\"http://127.0.0.1:5174/@fs/home/nimda/projects/Verifiable-Voting-Platform/crates/vvp-crypto-wasm/pkg/web/vvp_crypto_wasm_bg.wasm?import&url\",\"status\":200},{\"url\":\"http://127.0.0.1:5174/@fs/home/nimda/projects/Verifiable-Voting-Platform/crates/vvp-crypto-wasm/pkg/web/vvp_crypto_wasm_bg.wasm\",\"status\":200}]"
+    },
+    {
+      "id": "society-cast-post",
+      "disposition": "passed",
+      "detail": "/authority/cast/api/elections/8c2d8c6be88db4a2/cast"
+    },
+    {
+      "id": "society-acceptance-hides-choice",
+      "disposition": "passed",
+      "detail": "Encrypted ballot accepted. The host did not receive the choice. Signed acceptance d2c0b06aed4a3ad9299bb2f0b6edc8b7dc40755f9344fcea6e487944048ed5c8 is evidence the ballot was accept"
+    },
+    {
+      "id": "duplicate-vote",
+      "disposition": "passed",
+      "detail": "credential already voted"
+    },
+    {
+      "id": "cast-or-challenge",
+      "disposition": "passed",
+      "detail": "Challenge of a ballot encrypted as Ada: honest audit true, lied claim false. That ballot id is now spoiled and cannot be cast."
+    },
+    {
+      "id": "inclusion",
+      "disposition": "passed",
+      "detail": "Accepted: true. Published: true. Included: true.\nThe public log contains this payload, and the inclusion proof matches the board root. The payload is a ciphertext. The acceptance does not reveal the choice.\nThis browser "
+    },
+    {
+      "id": "threshold-tally",
+      "disposition": "passed",
+      "detail": "Tally 1, 0 with threshold 2 of 3"
+    },
+    {
+      "id": "verify-published",
+      "disposition": "passed",
+      "detail": "Profile vvp-ristretto-1. Digital ballots are not software-independent and this system is not for binding government elections. |  | Tally 1, 0 |  | Verification | Verify published tallyDownload transcript | Pass — Transcript shape: K-length arrays and k commitments | Pass — Joint public key = commitment C₀ (threshold key)"
+    },
+    {
+      "id": "python-transcript",
+      "disposition": "passed",
+      "detail": "✅ Transcript shape: K-length arrays and k commitments\n✅ Eligible roll has no duplicate credentials\n✅ Joint public key = commitment C0 (threshold key)\n✅ Bulletin-board Merkle root matches the published ballots\n✅ Every ballot is signed by an eligible voter credential\n✅ No credential voted more than on"
+    },
+    {
+      "id": "paper-compare",
+      "disposition": "passed",
+      "detail": "BRAVO did not confirm — escalate to a full hand count\nILLUSTRATIVE BRAVO ballot-polling sequential test (top-two); NOT authoritative — run Arlo/SHANGRLA on a random paper sample\n\nContainer,Tabulator,Batch Name,Number of Ballots\n,,box-1,1"
+    },
+    {
+      "id": "governance-public",
+      "disposition": "passed",
+      "detail": "3a3e4a0cc113522e /authority/cast/api/elections/3a3e4a0cc113522e/governance-cast"
+    },
+    {
+      "id": "governance-tally",
+      "disposition": "passed",
+      "detail": "Tally 1, 0"
+    },
+    {
+      "id": "vote-before-claim",
+      "disposition": "failed",
+      "detail": "29606513e338f8e7 ballots are accepted only during casting"
+    },
+    {
+      "id": "invalid-pickup-token",
+      "disposition": "passed",
+      "detail": "unknown voter"
+    },
+    {
+      "id": "adversary-suite",
+      "disposition": "passed",
+      "detail": "Passed: true. Formally verified: false. Coercion resistant: false. | Synthetic tally: 2, 1. | ok counted-as-recorded: honest transcript verified | ok tally binding: inflated total was rejected | ok one vote per credential: duplicated ballot was rejected | ok proof soundness: replaced proof response was rejected"
+    },
+    {
+      "id": "research-miller-bach",
+      "disposition": "passed",
+      "detail": "miller-bach: pass. Formally verified: false. Refines the voting code: false. |  | On the frozen odd sample, prime-base Miller–Rabin through floor(2*(ln n)^2) agrees with trial division. The check is GRH-conditional, does not prove GRH, and does not change the ristretto voting parameters."
+    },
+    {
+      "id": "research-primality",
+      "disposition": "passed",
+      "detail": "primality: pass. Formally verified: false. Refines the voting code: false. |  | Deterministic Miller–Rabin agrees with trial division on every odd integer from 3 through 19999. isPrime(2^64) throws. The 12-base check of 2^255-19 is not a deterministic certificate and does not change the voting profile."
+    },
+    {
+      "id": "research-checkpoint",
+      "disposition": "passed",
+      "detail": "checkpoint: pass. Formally verified: false. Refines the voting code: false. |  | A hybrid ed25519 and ML-DSA-65 checkpoint over a random 32-byte root verifies, and a stripped or damaged bundle does not. The checkpoint does not make ballot encryption quantum-resistant."
+    },
+    {
+      "id": "research-compression",
+      "disposition": "passed",
+      "detail": "compression: pass. Formally verified: false. Refines the voting code: false. |  | gzip and brotli restore one synthetic transcript exactly. The byte counts are not an assurance improvement."
+    },
+    {
+      "id": "research-lean-foundations",
+      "disposition": "passed",
+      "detail": "lean-foundations: pass. Formally verified: false. Refines the voting code: false. |  | lake build of formal/VvpFoundations exits 0 and the Lean sources contain no sorry. The build checks the abstract model only."
+    },
+    {
+      "id": "research-lean-invalid",
+      "disposition": "passed",
+      "detail": "lean-invalid: pass. Formally verified: false. Refines the voting code: false. |  | Three fixed Lean files are rejected: 1 = 2 by decide, a sorry, and a theorem of True. The request body cannot choose the file or the command."
+    },
+    {
+      "id": "research-zeta",
+      "disposition": "passed",
+      "detail": "host recomputed magnitudes and provesRh stayed false in the response path"
+    },
+    {
+      "id": "system-health",
+      "disposition": "passed",
+      "detail": "[\n  {\n    \"ok\": true,\n    \"version\": \"0.1.0\",\n    \"service\": \"vvp-host\",\n    \"role\": \"public\",\n    \"trustBoundary\": \"shared-host\",\n    \"sameUserCanReadFiles\": true,\n    \"holdsDatabaseUrl\": false,\n    \"opensTrusteeShare\": false,\n    \"opensBoardSigner\": false,\n    \"opensRegistrarToken\": false,\n    \"opensCastingToken\": false,\n    \"opensCoordinatorKey\": false,\n    \"registrarTokenReads\": 0,\n    \"castin"
+    }
+  ]
+}

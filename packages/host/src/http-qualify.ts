@@ -38,6 +38,17 @@ function check(name: string, fn: () => void): void {
   catch (err) { failed++; console.error('FAIL', name, err instanceof Error ? err.message : err); }
 }
 
+const blankContest = await call('POST', '/api/elections', { contest: '   ', candidates: ['Ada', 'Grace'], trustees: 1, threshold: 1, profile: 'society' });
+check('a blank contest name is rejected', () => {
+  assert.equal(blankContest.status, 400);
+  assert.equal(blankContest.json.error, 'contest name cannot be blank');
+});
+const highThreshold = await call('POST', '/api/elections', { contest: 'Limits', candidates: ['Ada', 'Grace'], trustees: 1, threshold: 3, profile: 'society' });
+check('a threshold above the trustee count is a sentence', () => {
+  assert.equal(highThreshold.status, 400);
+  assert.equal(highThreshold.json.error, 'threshold cannot exceed trustees');
+});
+
 function castBody(el: { contest: string; candidates: string[]; publicKey: string }, cred: ReturnType<typeof issueCredential>, choice: number): CastBodyIn {
   const pk = pointFromHex(el.publicKey);
   const { selection } = encryptSelection(pk, choice, el.candidates.length);

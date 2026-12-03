@@ -1,0 +1,385 @@
+{
+  "application": "Verifiable Voting Platform",
+  "baseline": "a441427433ef83c8bbff6c3adc6e8711fafe025c",
+  "acceptanceDate": "2026-12-03",
+  "summary": {
+    "inventoried": 45,
+    "tested": 38,
+    "passed": 33,
+    "passedWithLimitation": 5,
+    "failed": 0,
+    "untested": 2,
+    "deferred": 4,
+    "externallyBlocked": 1,
+    "researchOnly": 0,
+    "byDisposition": {
+      "passed": 33,
+      "passed-with-limitation": 5,
+      "untested": 2,
+      "deferred": 4,
+      "externally-blocked": 1
+    }
+  },
+  "capabilities": [
+    {
+      "id": "visual-elections",
+      "surface": "page",
+      "name": "Elections workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-administration",
+      "surface": "page",
+      "name": "Administration workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-voting",
+      "surface": "page",
+      "name": "Voting workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-trustees",
+      "surface": "page",
+      "name": "Trustees workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-verification",
+      "surface": "page",
+      "name": "Verification workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-bulletin",
+      "surface": "page",
+      "name": "Bulletin workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-paper",
+      "surface": "page",
+      "name": "Paper workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-adversary",
+      "surface": "page",
+      "name": "Adversary workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-research",
+      "surface": "page",
+      "name": "Research workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "visual-system",
+      "surface": "page",
+      "name": "System workspace at 1920\u00d71080, 1440\u00d7900, 1280\u00d7800, 768\u00d71024, and 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json visual-* entries; evidence/acceptance/screenshots/",
+      "notes": "Phone navigation scrolls horizontally. The research sidebar height tracks the page. Neither is a wrap defect."
+    },
+    {
+      "id": "elections-create",
+      "surface": "form",
+      "name": "Create an election with contest, candidates, trustees, threshold, profile, method, and hierarchical option",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-election.txt; evidence/acceptance/browser-journey.json create-threshold-election",
+      "notes": "Society plurality, hierarchical, Borda, and governance were created through the form."
+    },
+    {
+      "id": "elections-blank-contest",
+      "surface": "form",
+      "name": "Reject a blank or whitespace contest name before a ballot exists",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/retest.json blank-contest; packages/host/src/http-qualify.ts",
+      "notes": "First journey accepted a blank name. The form and the manifest now reject it with the sentence 'contest name cannot be blank'."
+    },
+    {
+      "id": "elections-threshold",
+      "surface": "form",
+      "name": "Reject a threshold above the trustee count with a sentence",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/retest.json threshold-sentence; packages/host/src/http-qualify.ts",
+      "notes": "The first browser capture showed a Zod issue dump and still marked the check passed. The live alert is now the sentence 'threshold cannot exceed trustees'."
+    },
+    {
+      "id": "admin-phase-walk",
+      "surface": "workflow",
+      "name": "Advance draft, registration, opening, casting, closed, tallying, and published",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-election.txt; packages/host npm test",
+      "notes": "Opening does not advance when the roster is empty. Tokens are issued during registration."
+    },
+    {
+      "id": "admin-issue-tokens",
+      "surface": "workflow",
+      "name": "Issue pickup tokens and show them once",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json; apps/platform/qualify/browser-election.mjs",
+      "notes": "The registrar stores a hash. The token is not the credential secret."
+    },
+    {
+      "id": "vote-claim",
+      "surface": "workflow",
+      "name": "Claim a credential in the browser for one election",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/retest.json credential-does-not-cross-elections",
+      "notes": "The secret stays in sessionStorage under vvp-cred:<electionId>:<voterId>."
+    },
+    {
+      "id": "vote-credential-isolation",
+      "surface": "workflow",
+      "name": "A credential claimed in one election is not offered in another",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/retest.json credential-does-not-cross-elections",
+      "notes": "Elections 20ad72c8a448333e and 9f49c7019615ab3d. The second election asks the voter to claim a credential in this browser first."
+    },
+    {
+      "id": "vote-plurality-wasm",
+      "surface": "workflow",
+      "name": "Plurality society ballot encrypts in Rust/WASM and hides the choice",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json wasm-network, society-cast-post, society-acceptance-hides-choice; evidence/acceptance/browser-election.txt plurality 6a5a0c2885c9c27f",
+      "notes": "Both wasm module URLs returned HTTP 200. The cast body is a ciphertext. Governance does not use this path."
+    },
+    {
+      "id": "vote-hierarchical",
+      "surface": "workflow",
+      "name": "Hierarchical multi-contest ballot",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-election.txt desktop hierarchical b723d4920aa80504; packages/host/src/qualify.ts",
+      "notes": "Each leaf is its own board. The parent contest name is not the signature context."
+    },
+    {
+      "id": "vote-borda",
+      "surface": "workflow",
+      "name": "Ranked Borda ballot, challenge, and homomorphic tally",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-election.txt desktop ranked aa36332ab7f8669d; packages/host/src/qualify.ts",
+      "notes": "The acceptance note does not name a candidate. Host tally remains the TypeScript reference."
+    },
+    {
+      "id": "vote-governance",
+      "surface": "workflow",
+      "name": "Governance profile publishes the choice and does not encrypt it",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json governance-public, governance-tally",
+      "notes": "Election 3a3e4a0cc113522e posted to governance-cast. The choice is public by profile."
+    },
+    {
+      "id": "vote-polling-place",
+      "surface": "workflow",
+      "name": "Polling-place profile uses the same secret-ballot WASM path",
+      "disposition": "passed-with-limitation",
+      "evidence": "evidence/acceptance/retest.json polling-place-label, polling-place-cast, polling-place-paper-limit",
+      "notes": "Election 2a1116e9be2d5552. Encrypted cast hides the choice. The Paper page states the BRAVO check is illustrative and is not VotingWorks Arlo. It does not repeat the profile name. That name is on Voting."
+    },
+    {
+      "id": "vote-duplicate",
+      "surface": "workflow",
+      "name": "Reject a second ballot from the same credential",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json duplicate-vote",
+      "notes": "The host returns 'credential already voted'."
+    },
+    {
+      "id": "vote-challenge",
+      "surface": "workflow",
+      "name": "Cast-or-challenge spoils a ballot and rejects a lie",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json cast-or-challenge",
+      "notes": "Honest audit true, lied claim false. The spoiled ballot is not counted."
+    },
+    {
+      "id": "vote-invalid-token",
+      "surface": "workflow",
+      "name": "Reject an unknown pickup token",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json invalid-pickup-token",
+      "notes": "The message is 'unknown voter'."
+    },
+    {
+      "id": "vote-close-tally",
+      "surface": "workflow",
+      "name": "Close, threshold tally, and publish",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json threshold-tally, verify-published",
+      "notes": "Election 8c2d8c6be88db4a2. Tally 1, 0 with threshold 2 of 3."
+    },
+    {
+      "id": "vote-inclusion",
+      "surface": "workflow",
+      "name": "Ballot inclusion against the published board",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json inclusion",
+      "notes": "The payload is a ciphertext. The acceptance does not reveal the choice."
+    },
+    {
+      "id": "vote-python",
+      "surface": "workflow",
+      "name": "Independent Python transcript verification",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json python-transcript",
+      "notes": "verifier/.venv/bin/python verifier/vvp-verify-py/vvp_verify.py. The host tally is still the TypeScript reference."
+    },
+    {
+      "id": "vote-paper",
+      "surface": "workflow",
+      "name": "Paper comparison and illustrative BRAVO",
+      "disposition": "passed-with-limitation",
+      "evidence": "evidence/acceptance/browser-journey.json paper-compare",
+      "notes": "A one-ballot sample did not confirm. The page says the check is not authoritative and is not VotingWorks Arlo. It does not make the election software-independent."
+    },
+    {
+      "id": "vote-mobile",
+      "surface": "workflow",
+      "name": "Plurality journey at 390\u00d7844",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-election.txt mobile plurality efecc057f7db0a80",
+      "notes": "Main content did not overflow."
+    },
+    {
+      "id": "adversary-lab",
+      "surface": "workflow",
+      "name": "Adversary suite on an in-memory election",
+      "disposition": "passed-with-limitation",
+      "evidence": "evidence/acceptance/browser-journey.json adversary-suite",
+      "notes": "The suite reports passed, formally verified false, and coercion resistant false. A duplicated ballot is rejected. This is not a proof of coercion resistance."
+    },
+    {
+      "id": "research-samples",
+      "surface": "workflow",
+      "name": "Miller\u2013Bach, primality, checkpoint, compression, and Lean foundation checks",
+      "disposition": "passed-with-limitation",
+      "evidence": "evidence/acceptance/browser-journey.json research-*",
+      "notes": "Each sample says refinesImplementation is false. Invalid Lean fixtures are rejected."
+    },
+    {
+      "id": "research-zeta",
+      "surface": "workflow",
+      "name": "Zeta recomputation does not prove the Riemann hypothesis",
+      "disposition": "passed-with-limitation",
+      "evidence": "evidence/acceptance/browser-journey.json research-zeta",
+      "notes": "provesRh stays false. Zeta ordinates are not signature entropy."
+    },
+    {
+      "id": "system-health",
+      "surface": "page",
+      "name": "System health states the trust limits",
+      "disposition": "passed",
+      "evidence": "evidence/acceptance/browser-journey.json system-health; GET /api/status",
+      "notes": "softwareIndependent false, governmentElections not-supported, electionGuardProfile not-implemented, externalReview not-done, trustBoundary shared-host, docker sqlite-board."
+    },
+    {
+      "id": "crypto-path-docs",
+      "surface": "documentation",
+      "name": "Operator documentation matches the browser cryptography path",
+      "disposition": "passed",
+      "evidence": "docs/OPERATOR.md; network evidence in browser-journey.json wasm-network",
+      "notes": "Society, hierarchical, Borda, and polling-place encrypt in the browser with the gitignored WASM module. A missing module fails closed. Governance is TypeScript-signed and is not encrypted. docs/STATUS.md still records the historical Benaloh scoreboard. That chronology was not rewritten."
+    },
+    {
+      "id": "empty-states",
+      "surface": "page",
+      "name": "Workspaces name themselves when no election is selected",
+      "disposition": "passed",
+      "evidence": "apps/platform/src/App.tsx empty headings; the first visual loop timed out on a missing h1 and was re-run",
+      "notes": "Administration, Voting, Trustees, Verification, Bulletin, and Paper each have an h1."
+    },
+    {
+      "id": "host-qualify",
+      "surface": "gate",
+      "name": "Host qualification and HTTP rehearsal",
+      "disposition": "passed",
+      "evidence": "packages/host npm test after the blank-contest and threshold fixes",
+      "notes": "Includes hierarchical, Borda, Python verifier, governance, paper disagreement, blank contest, and the threshold sentence. It uses its own temporary directories and does not open /tmp/vvp-demo."
+    },
+    {
+      "id": "platform-unit",
+      "surface": "gate",
+      "name": "Platform vitest and TypeScript check",
+      "disposition": "passed",
+      "evidence": "apps/platform vitest run, 4 passed; npx tsc --noEmit",
+      "notes": "Contract tests cover routes and phase names."
+    },
+    {
+      "id": "unused-elections-workspace",
+      "surface": "page",
+      "name": "apps/platform/src/workspaces/Elections.tsx",
+      "disposition": "untested",
+      "evidence": "The file is not mounted. The live page is App.tsx.",
+      "notes": "Left in place. It is not a user-facing route."
+    },
+    {
+      "id": "playground-irv",
+      "surface": "page",
+      "name": "Playground instant-runoff and the older playground shell",
+      "disposition": "untested",
+      "evidence": "playground/ is not the acceptance UI on port 5174.",
+      "notes": "Instant-runoff remains in the reference mixnet. It is not a host method."
+    },
+    {
+      "id": "software-independence",
+      "surface": "limit",
+      "name": "Software independence",
+      "disposition": "deferred",
+      "evidence": "GET /api/status softwareIndependent false; Paper page",
+      "notes": "Not claimed. A paper sample does not supply it."
+    },
+    {
+      "id": "government-elections",
+      "surface": "limit",
+      "name": "Binding government elections",
+      "disposition": "deferred",
+      "evidence": "GET /api/status governmentElections not-supported",
+      "notes": "Not supported."
+    },
+    {
+      "id": "electionguard",
+      "surface": "limit",
+      "name": "ElectionGuard profile",
+      "disposition": "deferred",
+      "evidence": "GET /api/status electionGuardProfile not-implemented",
+      "notes": "Not implemented."
+    },
+    {
+      "id": "external-review",
+      "surface": "limit",
+      "name": "External cryptographic review",
+      "disposition": "externally-blocked",
+      "evidence": "GET /api/status externalReview not-done",
+      "notes": "Not done."
+    },
+    {
+      "id": "separate-trust-boundary",
+      "surface": "limit",
+      "name": "Separate-machine registrar, cast, and tally",
+      "disposition": "deferred",
+      "evidence": "docs/OPERATOR.md shared-host paragraph",
+      "notes": "Processes are separate and share this kernel and user. Loopback trustees stay labeled shared-host."
+    }
+  ]
+}

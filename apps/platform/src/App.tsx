@@ -17,7 +17,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [local, setLocal] = useState<LocalVoter | null>(null);
   const selected = elections.find((e) => e.id === id) ?? null;
 
   const refresh = async () => {
@@ -53,9 +52,16 @@ export default function App() {
         {error && <p role="alert" className="mb-3 rounded border border-fail/40 bg-surface px-3 py-2 text-sm text-fail">{error}</p>}
         {info && <p className="mb-3 break-all rounded border border-pass/40 bg-surface px-3 py-2 text-sm text-pass">{info}</p>}
         {busy && <p className="mb-3 text-sm text-ink-faint">Working…</p>}
-        {tab === 'Elections' && <Elections onCreate={(body) => run(async () => { const created = await api<Election>(authorityPath('coordinator', '/api/elections'), { method: 'POST', body: JSON.stringify(body) }); setId(created.id); setInfo(`Created ${created.id}`); })} />}
+        {tab === 'Elections' && <Elections onCreate={(body) => run(async () => {
+          const record = body as { contest?: string };
+          const contest = record.contest?.trim() ?? '';
+          if (!contest) throw new Error('contest name cannot be blank');
+          const created = await api<Election>(authorityPath('coordinator', '/api/elections'), { method: 'POST', body: JSON.stringify({ ...record, contest }) });
+          setId(created.id);
+          setInfo(`Created ${created.id}`);
+        })} />}
         {tab === 'Administration' && <Admin election={selected} ids={elections.map((e) => e.id)} id={id} setId={setId} run={run} />}
-        {tab === 'Voting' && <Vote election={selected} local={local} setLocal={setLocal} run={run} setInfo={setInfo} />}
+        {tab === 'Voting' && <Vote election={selected} run={run} setInfo={setInfo} />}
         {tab === 'Trustees' && <Trustees election={selected} run={run} setInfo={setInfo} />}
         {tab === 'Verification' && <Verify election={selected} />}
         {tab === 'Bulletin' && <Board election={selected} />}
@@ -81,12 +87,12 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
       e.preventDefault();
       if (hierarchical) {
         onCreate({
-          contest: contest.trim() || 'Club',
+          contest: contest.trim(),
           trustees,
           threshold,
           profile: 'society',
           spec: {
-            title: contest.trim() || 'Club',
+            title: contest.trim(),
             contests: [
               { id: 'officers', title: 'Officers', tags: ['club'] },
               { id: 'chair', title: 'Chair', tags: ['officers'], parent: 'officers', candidates: ['Ada', 'Grace'] },
@@ -138,7 +144,7 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
 function Admin({ election, ids, id, setId, run }: { election: Election | null; ids: string[]; id: string; setId: (s: string) => void; run: (fn: () => Promise<void>) => Promise<void> }) {
   const [roster, setRoster] = useState('ada\ngrace');
   const [tokens, setTokens] = useState<{ voterId: string; pickupToken: string }[]>([]);
-  if (!ids.length) return <p className="text-ink-muted">No elections yet. Create one first.</p>;
+  if (!ids.length) return <div className="space-y-3"><h1 className="text-xl">Administration</h1><p className="text-ink-muted">No elections yet. Create one first.</p></div>;
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Administration</h1>
@@ -194,7 +200,7 @@ function readStored(electionId: string): Record<string, LocalVoter> {
   return out;
 }
 
-function Vote({ election, local, setLocal, run, setInfo }: { election: Election | null; local: LocalVoter | null; setLocal: (v: LocalVoter | null) => void; run: (fn: () => Promise<void>) => Promise<void>; setInfo: (s: string) => void }) {
+function Vote({ election, run, setInfo }: { election: Election | null; run: (fn: () => Promise<void>) => Promise<void>; setInfo: (s: string) => void }) {
   const [voterId, setVoterId] = useState('ada');
   const [token, setToken] = useState('');
   const [held, setHeld] = useState<Record<string, LocalVoter>>({});
@@ -215,8 +221,8 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
       });
     return () => { cancelled = true; };
   }, []);
-  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
-  const active = held[voterId] ?? (local?.voterId === voterId ? local : null);
+  if (!election) return <div className="space-y-3"><h1 className="text-xl">Voting</h1><p className="text-ink-muted">Select an election under Administration.</p></div>;
+  const active = held[voterId] ?? null;
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Voting</h1>
@@ -231,7 +237,6 @@ function Vote({ election, local, setLocal, run, setInfo }: { election: Election 
         const row = { voterId, token, secret: cred.secret.toString(), pub };
         try { sessionStorage.setItem(credKey(election.id, voterId), JSON.stringify(row)); } catch { /* private mode */ }
         setHeld((prev) => ({ ...prev, [voterId]: row }));
-        setLocal(row);
         setInfo('Credential created in this browser. The secret was not sent to the host.');
       })}>Create credential and claim</button>
       {Object.keys(held).length > 0 && <ul className="font-mono text-xs text-ink-faint">{Object.values(held).map((row) => <li key={row.voterId}>{row.voterId} {row.pub.slice(0, 24)}…</li>)}</ul>}
@@ -359,7 +364,7 @@ function Trustees({ election, run, setInfo }: { election: Election | null; run: 
     if (!election) return;
     api<{ index: number; verificationKey: string }[]>(`/api/elections/${election.id}/trustees`).then(setRows).catch(() => setRows([]));
   }, [election?.id]);
-  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  if (!election) return <div className="space-y-3"><h1 className="text-xl">Trustees</h1><p className="text-ink-muted">Select an election under Administration.</p></div>;
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Trustees</h1>
@@ -380,7 +385,7 @@ function Trustees({ election, run, setInfo }: { election: Election | null; run: 
 function Verify({ election }: { election: Election | null }) {
   const [report, setReport] = useState<{ ok: boolean; checks: { name: string; ok: boolean; detail?: string }[]; results: number[] | null; contests?: { title: string; results: number[] }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  if (!election) return <div className="space-y-3"><h1 className="text-xl">Verification</h1><p className="text-ink-muted">Select an election under Administration.</p></div>;
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Verification</h1>
@@ -410,7 +415,7 @@ function Board({ election }: { election: Election | null }) {
       if (stored) setHash(stored);
     } catch { /* private mode */ }
   }, [election?.id]);
-  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  if (!election) return <div className="space-y-3"><h1 className="text-xl">Bulletin board</h1><p className="text-ink-muted">Select an election under Administration.</p></div>;
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Bulletin board</h1>
@@ -458,7 +463,7 @@ function Board({ election }: { election: Election | null }) {
 function Paper({ election, run }: { election: Election | null; run: (fn: () => Promise<void>) => Promise<void> }) {
   const [counts, setCounts] = useState('2, 1');
   const [out, setOut] = useState<string>('');
-  if (!election) return <p className="text-ink-muted">Select an election under Administration.</p>;
+  if (!election) return <div className="space-y-3"><h1 className="text-xl">Paper record</h1><p className="text-ink-muted">Select an election under Administration.</p></div>;
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Paper record</h1>

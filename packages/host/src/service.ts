@@ -78,7 +78,8 @@ export const Manifest = z.object({
   trusteeUrls: z.array(z.string().url()).optional(),
   coordinatorSecretHex: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   spec: Spec.optional(),
-}).refine((m) => m.threshold <= m.trustees, { message: 'threshold cannot exceed trustees' })
+}).refine((m) => m.contest.trim().length > 0 && m.contest === m.contest.trim(), { message: 'contest name cannot be blank' })
+  .refine((m) => m.threshold <= m.trustees, { message: 'threshold cannot exceed trustees' })
   .refine((m) => m.spec !== undefined || (m.candidates !== undefined && m.candidates.length >= 2), {
     message: 'a single contest needs at least two candidates',
   })

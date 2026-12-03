@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-03",
+  "note": "The first browser-journey.json remains the record of the two failures. This file is the retest after the fixes.",
+  "results": [
+    {
+      "id": "blank-contest",
+      "disposition": "passed",
+      "detail": "The browser alert is exactly 'contest name cannot be blank'. Host http-qualify asserts the same sentence."
+    },
+    {
+      "id": "threshold-sentence",
+      "disposition": "passed",
+      "detail": "The browser alert is exactly 'threshold cannot exceed trustees'. The first journey had recorded a Zod issue dump."
+    },
+    {
+      "id": "credential-does-not-cross-elections",
+      "disposition": "passed",
+      "detail": "20ad72c8a448333e -> 9f49c7019615ab3d: claim a credential in this browser first"
+    },
+    {
+      "id": "polling-place-label",
+      "disposition": "passed",
+      "detail": "Election 2a1116e9be2d5552 is labeled polling-place and loads Rust/WASM."
+    },
+    {
+      "id": "polling-place-cast",
+      "disposition": "passed",
+      "detail": "Encrypted ballot accepted. The host did not receive the choice. Signed acceptance 169caa3377a2e6a32df63ace1243bc7d2d70f9d9856ab1f6bde4dfc086."
+    },
+    {
+      "id": "polling-place-paper-limit",
+      "disposition": "passed-with-limitation",
+      "detail": "The Paper page contains the illustrative BRAVO limit and says it is not VotingWorks Arlo. It does not contain the word polling-place. A script assertion that required that word failed. The product limit is present."
+    },
+    {
+      "id": "browser-election",
+      "disposition": "passed",
+      "detail": "desktop plurality 6a5a0c2885c9c27f; desktop hierarchical b723d4920aa80504; desktop ranked aa36332ab7f8669d; mobile plurality efecc057f7db0a80"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ Digital-only verification can succeed while a paper sample disagrees. That is ex
 - Node.js 22 (this machine: v22.22.2). The host uses `node:sqlite`.
 - npm 10.
 - Python 3.12 and `libsodium.so.23` for the independent verifier.
-- Rust and the `wasm32-unknown-unknown` target, only if you want `crates/vvp-crypto`. The voting app does not need Rust to cast or tally. It uses the TypeScript reference.
+- Rust and the `wasm32-unknown-unknown` target, only when rebuilding `crates/vvp-crypto-wasm`. The acceptance UI does not compile Rust itself. Society, hierarchical, and Borda ballots encrypt in the browser with the built module at `crates/vvp-crypto-wasm/pkg/web/`, which is gitignored. Bit encryption, bit proofs, and the exactly-one sum proof run in that module. A missing module fails closed and does not fall back to the TypeScript prover. Governance votes are signed in TypeScript and are not encrypted. The host tally uses the TypeScript reference and the trustee processes. The Python verifier checks a downloaded transcript without opening the database.
 
 Docker, PostgreSQL, Lean, and Arlo were not available. Do not treat the compose file as a qualified deployment.
 
