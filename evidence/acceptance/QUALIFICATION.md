@@ -95,3 +95,5 @@ Software independence, binding government elections, ElectionGuard, external rev
 Product implementation remains `43e04120f946714a1e5eda0d5d9710163ab13a19`. `packages/` and `apps/` are unchanged from that commit, so the running host and the Vite UI correspond to it. This pass did not restart them. Both returned HTTP 200. `/api/status` still reports `softwareIndependent` false, `governmentElections` not-supported, and `trustBoundary` shared-host.
 
 Screenshots at 1920×1080, 1440×900, 1280×800, 768×1024, and 390×844 were inspected. Elections, voting, and paper are readable. Phone navigation scrolls. No new material layout defect was found. The unused workspace and playground instant-runoff are classified above and are not passed.
+
+Reconciliation classification commit: `0bd09837ed6616b577bd8d8a69244726ea632356`. The commit that records this line is its child. It does not change `packages/` or `apps/`. The running host remains product implementation `43e04120f946714a1e5eda0d5d9710163ab13a19`.
