@@ -36,6 +36,9 @@ npm test --prefix apps/platform
 npm run typecheck --prefix apps/platform
 source "$HOME/.cargo/env"
 cargo test --manifest-path crates/vvp-crypto/Cargo.toml
+cargo build --release --target wasm32-unknown-unknown --manifest-path crates/vvp-crypto-wasm/Cargo.toml
+wasm-bindgen --target web --out-dir crates/vvp-crypto-wasm/pkg/web \
+  crates/vvp-crypto-wasm/target/wasm32-unknown-unknown/release/vvp_crypto_wasm.wasm
 npx --prefix reference tsx reference/scripts/check-rust-bit.mts
 ```
 

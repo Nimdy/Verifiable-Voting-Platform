@@ -22,6 +22,12 @@ function referenceTsResolver() {
   };
 }
 
+const apiPort = process.env.VVP_PORT ?? '8787';
+const registrarPort = process.env.VVP_REGISTRAR_PORT ?? '8788';
+const castPort = process.env.VVP_CAST_PORT ?? '8789';
+const coordinatorPort = process.env.VVP_COORDINATOR_PORT ?? '8790';
+const uiPort = Number(process.env.VVP_UI_PORT ?? 5174);
+
 export default defineConfig({
   plugins: [referenceTsResolver(), react(), tailwindcss()],
   resolve: { alias: { '@engine': referenceSrc } },
@@ -38,25 +44,25 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 5174,
+    port: uiPort,
     strictPort: true,
     proxy: {
       '/authority/registrar': {
-        target: 'http://127.0.0.1:8788',
+        target: `http://127.0.0.1:${registrarPort}`,
         changeOrigin: true,
         rewrite: (p: string) => p.replace(/^\/authority\/registrar/, ''),
       },
       '/authority/cast': {
-        target: 'http://127.0.0.1:8789',
+        target: `http://127.0.0.1:${castPort}`,
         changeOrigin: true,
         rewrite: (p: string) => p.replace(/^\/authority\/cast/, ''),
       },
       '/authority/coordinator': {
-        target: 'http://127.0.0.1:8790',
+        target: `http://127.0.0.1:${coordinatorPort}`,
         changeOrigin: true,
         rewrite: (p: string) => p.replace(/^\/authority\/coordinator/, ''),
       },
-      '/api': { target: 'http://127.0.0.1:8787', changeOrigin: true },
+      '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: true },
     },
     fs: { allow: ['../..'] },
   },

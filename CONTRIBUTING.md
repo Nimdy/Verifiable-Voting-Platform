@@ -1,6 +1,6 @@
 # Contributing
 
-There is no public license yet. Do not send a pull request to the published GitHub history until the owner selects a license and asks for contributions.
+Apache-2.0 text is prepared and is not applied. The copyright holder has not confirmed the notice. Do not send a pull request under an assumed grant, and do not send one to the published GitHub history until the owner applies the license and asks for contributions.
 
 Useful work is a precise bug report, a failing test, or a sentence on the public pages that is easier to understand without weakening a limit.
 
