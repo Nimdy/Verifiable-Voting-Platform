@@ -13,11 +13,15 @@ The machine-readable inventory is `evidence/acceptance/matrix.json`.
 | Passed | 33 |
 | Passed with an explicit limitation | 5 |
 | Failed | 0 |
-| Untested | 2 |
+| Untested | 0 |
+| Obsolete | 1 |
+| Intentionally deferred | 1 |
 | Deferred | 4 |
 | Externally blocked | 1 |
 
-The two untested surfaces are not the acceptance UI: `apps/platform/src/workspaces/Elections.tsx` is not mounted, and the playground instant-runoff shell is not served on port 5174. Instant-runoff is not a host method.
+`apps/platform/src/workspaces/Elections.tsx` is obsolete. Nothing imports `ElectionsWorkspace`. The live Elections tab is the function in `App.tsx`. The file was not mounted and was not deleted. It is not a pass.
+
+Playground instant-runoff is intentionally deferred. `packages/host/src` has no IRV method. The Elections form says this host does not offer it because the path publishes anonymized rankings. It is not a pass.
 
 Deferred, and not complete: software independence, binding government elections, an ElectionGuard profile, and a separate-machine trust boundary. External cryptographic review is not done.
 
@@ -85,3 +89,9 @@ Open `http://127.0.0.1:5174/`. The UI proxies reads to `127.0.0.1:8787`, the reg
 ## What remains outside this qualification
 
 Software independence, binding government elections, ElectionGuard, external review, and a separate-machine trust boundary are not done. They are not marked passed.
+
+## Final reconciliation
+
+Product implementation remains `43e04120f946714a1e5eda0d5d9710163ab13a19`. `packages/` and `apps/` are unchanged from that commit, so the running host and the Vite UI correspond to it. This pass did not restart them. Both returned HTTP 200. `/api/status` still reports `softwareIndependent` false, `governmentElections` not-supported, and `trustBoundary` shared-host.
+
+Screenshots at 1920×1080, 1440×900, 1280×800, 768×1024, and 390×844 were inspected. Elections, voting, and paper are readable. Phone navigation scrolls. No new material layout defect was found. The unused workspace and playground instant-runoff are classified above and are not passed.

@@ -8,14 +8,18 @@
     "passed": 33,
     "passedWithLimitation": 5,
     "failed": 0,
-    "untested": 2,
+    "untested": 0,
+    "obsolete": 1,
+    "intentionallyDeferred": 1,
     "deferred": 4,
     "externallyBlocked": 1,
     "researchOnly": 0,
     "byDisposition": {
       "passed": 33,
       "passed-with-limitation": 5,
-      "untested": 2,
+      "untested": 0,
+      "obsolete": 1,
+      "intentionally-deferred": 1,
       "deferred": 4,
       "externally-blocked": 1
     }
@@ -329,17 +333,17 @@
       "id": "unused-elections-workspace",
       "surface": "page",
       "name": "apps/platform/src/workspaces/Elections.tsx",
-      "disposition": "untested",
-      "evidence": "The file is not mounted. The live page is App.tsx.",
-      "notes": "Left in place. It is not a user-facing route."
+      "disposition": "obsolete",
+      "evidence": "No import of ElectionsWorkspace or workspaces/Elections outside the file. The live Elections tab is the Elections function in apps/platform/src/App.tsx on 127.0.0.1:5174.",
+      "notes": "Unreachable from the running UI. Superseded by App.tsx. The file was not mounted and was not deleted. This is not a pass."
     },
     {
       "id": "playground-irv",
       "surface": "page",
       "name": "Playground instant-runoff and the older playground shell",
-      "disposition": "untested",
-      "evidence": "playground/ is not the acceptance UI on port 5174.",
-      "notes": "Instant-runoff remains in the reference mixnet. It is not a host method."
+      "disposition": "intentionally-deferred",
+      "evidence": "packages/host/src has no IRV method. The Elections form says instant-runoff stays in the reference mixnet and this host does not offer it. Screenshots at 1920x1080, 1440x900, 1280x800, 768x1024, and 390x844 were inspected.",
+      "notes": "The playground reveals anonymized rankings and is weaker than Borda. It is not the acceptance UI on port 5174. This is not a pass."
     },
     {
       "id": "software-independence",
