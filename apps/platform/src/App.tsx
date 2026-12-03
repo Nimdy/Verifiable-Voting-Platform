@@ -32,26 +32,47 @@ export default function App() {
     finally { setBusy(false); }
   };
 
+  const journey: [Tab, string][] = [
+    ['Elections', '1. Create a demonstration'],
+    ['Administration', '2. Register participants'],
+    ['Voting', '3. Cast or audit a ballot'],
+    ['Trustees', '4. Publish the tally'],
+    ['Verification', '5. Check the tally'],
+    ['Bulletin', '6. Verify inclusion'],
+  ];
+  const advanced = tab === 'Paper' || tab === 'Adversary' || tab === 'Research' || tab === 'System';
+
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[220px_1fr]">
-      <nav className="border-b border-line bg-surface p-3 md:border-b-0 md:border-r" aria-label="Workspaces">
-        <p className="px-2 text-xs font-medium tracking-wide text-accent">VVP</p>
-        <p className="px-2 pb-3 text-sm text-ink">Verifiable Voting</p>
-        <div className="flex gap-2 overflow-x-auto md:flex-col">
+    <div className="min-h-screen bg-canvas text-ink">
+      <a className="skip" href="#content">Skip to content</a>
+      <header className="border-b border-line bg-surface px-4 py-4">
+        <div className="mx-auto flex max-w-5xl items-center gap-3">
+          <svg className="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="4" fill="#0e4d45"/><path d="M14 24h8m4-8v16M22 24l6-6m2 6h8" stroke="#f7f4ec" strokeWidth="2.2" fill="none"/></svg>
+          <div>
+            <p className="text-xs font-bold tracking-[0.14em] text-warn uppercase">ZeroBandwidth</p>
+            <p className="font-serif text-xl">Verifiable Governance · Verify the vote</p>
+          </div>
+        </div>
+        <p className="mx-auto mt-2 max-w-5xl text-sm text-ink-muted">Verify the vote. Follow the money. Verify the evidence.</p>
+      </header>
+      <div className="border-b border-line bg-surface px-4">
+        <nav className="mx-auto flex max-w-5xl gap-2 overflow-x-auto py-3" aria-label="Demonstration">
           {NAV.map((name) => (
-            <button key={name} className={`rounded px-3 py-2 text-left text-sm ${tab === name ? 'bg-accent-strong text-white' : 'text-ink-muted hover:bg-surface-2'}`} onClick={() => setTab(name)}>
+            <button key={name} className={`shrink-0 rounded-full border px-3 py-2 text-left text-sm ${tab === name ? 'border-accent-strong bg-accent-strong text-white' : 'border-line bg-surface text-ink'}`} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>
               {name}
             </button>
           ))}
-        </div>
-      </nav>
-      <main className="mx-auto w-full max-w-3xl p-4">
-        <p className="mb-4 rounded border border-warn/40 bg-surface px-3 py-2 text-sm text-warn">
-          Profile vvp-ristretto-1. Digital ballots are not software-independent and this system is not for binding government elections.
+        </nav>
+      </div>
+      <main id="content" className="mx-auto w-full max-w-3xl min-w-0 p-4">
+        <p className="mb-4 rounded border border-warn/40 bg-warn-soft px-3 py-2 text-sm text-warn">
+          Profile vvp-ristretto-1. Digital ballots are not software-independent and this system is not for binding government elections. Every election here is synthetic.
         </p>
         {error && <p role="alert" className="mb-3 rounded border border-fail/40 bg-surface px-3 py-2 text-sm text-fail">{error}</p>}
         {info && <p className="mb-3 break-all rounded border border-pass/40 bg-surface px-3 py-2 text-sm text-pass">{info}</p>}
         {busy && <p className="mb-3 text-sm text-ink-faint">Working…</p>}
+        {tab === 'Elections' && <Guide journey={journey} open={setTab} />}
+        {advanced && <p className="mb-3 text-sm text-ink-muted">Advanced workspace. You can finish a demonstration without opening research, paper, or system tools.</p>}
         {tab === 'Elections' && <Elections onCreate={(body) => run(async () => {
           const record = body as { contest?: string };
           const contest = record.contest?.trim() ?? '';
@@ -70,7 +91,32 @@ export default function App() {
         {tab === 'Research' && <Research />}
         {tab === 'System' && <System />}
       </main>
+      <footer className="mx-auto max-w-3xl px-4 pb-8 text-sm text-ink-muted">Synthetic demonstration only. Credentials stay in this browser. The host tally is the TypeScript reference. Research samples are not a change to the election cryptography.</footer>
     </div>
+  );
+}
+
+function Guide({ journey, open }: { journey: [Tab, string][]; open: (tab: Tab) => void }) {
+  return (
+    <section className="mb-6 space-y-3">
+      <p className="text-xs font-bold tracking-[0.14em] uppercase text-warn">Start here</p>
+      <h2 className="text-3xl">Try a demonstration election.</h2>
+      <p>Create a contest, register participants, cast a ballot, publish the result, and check that your ballot is in the record. You do not need to know the mathematics to follow those steps.</p>
+      <p>The demonstration uses invented names. It is not a government election and it is not a record of a real vote.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {journey.map(([name, label]) => (
+          <button key={name} type="button" className="rounded border border-line bg-surface px-3 py-3 text-left text-sm" onClick={() => open(name)}>{label}</button>
+        ))}
+      </div>
+      <h2 className="text-xl">What you can and cannot take from it</h2>
+      <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">
+        <li>You can see a ballot encrypted in this browser, a public tally, and an inclusion check.</li>
+        <li>You cannot treat a digital ballot as software-independent. A compromised device can display one choice and encrypt another.</li>
+        <li>You cannot use this for a binding government election.</li>
+        <li>People and keys on this computer share one machine. That is not a separate trust boundary.</li>
+        <li>Instant-runoff stays in the reference mixnet. It publishes the anonymized rankings, so this host does not offer it.</li>
+      </ul>
+    </section>
   );
 }
 
@@ -112,6 +158,7 @@ function Elections({ onCreate }: { onCreate: (b: object) => void }) {
       });
     }}>
       <h1 className="text-xl">Elections</h1>
+      <p className="text-sm text-ink-muted">Name a synthetic contest. Society ballots are encrypted in this browser. Governance ballots publish the choice. Polling-place still needs paper, which this page does not collect.</p>
       <label className="block text-sm">Contest<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={contest} onChange={(e) => setContest(e.target.value)} /></label>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={hierarchical} onChange={(e) => { setHierarchical(e.target.checked); if (e.target.checked) { setProfile('society'); setMethod('plurality'); } }} />
@@ -148,7 +195,7 @@ function Admin({ election, ids, id, setId, run }: { election: Election | null; i
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Administration</h1>
-      <p className="text-sm text-ink-muted">Enrollment, casting, and tally run in separate processes on this host and share the kernel.</p>
+      <p className="text-sm text-ink-muted">Register the demonstration participants and move the election forward. Enrollment, casting, and tally run in separate processes on this host and share the kernel. They are not independent organizations.</p>
       <label className="block text-sm">Election
         <select className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Select</option>
@@ -226,6 +273,7 @@ function Vote({ election, run, setInfo }: { election: Election | null; run: (fn:
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Voting</h1>
+      <p className="text-sm text-ink-muted">Claim a pickup token, then cast a ballot or spoil one to audit it. A spoiled ballot is shown so you can check it. It is not counted. The secret-ballot choice is encrypted before it leaves this browser.</p>
       <p className="text-sm text-ink-muted">{election.contest} · {election.phase} · {election.profile}{election.method === 'borda' ? ' · Borda ranking' : ''}</p>
       <p className="text-sm text-ink-muted">{engine}</p>
       <label className="block text-sm">Voter id<input className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2" value={voterId} onChange={(e) => setVoterId(e.target.value)} /></label>
@@ -368,6 +416,7 @@ function Trustees({ election, run, setInfo }: { election: Election | null; run: 
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Trustees</h1>
+      <p className="text-sm text-ink-muted">After voting closes, publish the tally. On this demonstration the trustee steps run on the same computer. That is a shared-host limit, not a distributed ceremony.</p>
       <p className="text-sm text-ink-muted">Public verification keys only. Shares stay in the trustee store. Threshold {election.threshold} of {election.trustees}.</p>
       <ul className="space-y-1 font-mono text-xs text-ink-muted">{rows.map((r) => <li key={r.index}>#{r.index} {r.verificationKey.slice(0, 32)}…</li>)}</ul>
       {rows.length === 0 && <p className="text-sm text-ink-faint">No trustee keys loaded.</p>}
@@ -389,6 +438,7 @@ function Verify({ election }: { election: Election | null }) {
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Verification</h1>
+      <p className="text-sm text-ink-muted">Check the published tally against the public record. This confirms the arithmetic the host published. It does not prove a device showed the voter the same choice it encrypted.</p>
       <button className="rounded bg-accent-strong px-4 py-2 text-sm text-white" onClick={async () => {
         setError(null);
         try { setReport(await api(`/api/elections/${election.id}/verify`)); }
@@ -419,6 +469,7 @@ function Board({ election }: { election: Election | null }) {
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Bulletin board</h1>
+      <p className="text-sm text-ink-muted">The public list of accepted ballots. Verify inclusion to see that a ballot you hold is in that list. Inclusion is not the tally, and it does not reveal a secret choice.</p>
       {election.leaves && election.leaves.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {election.leaves.map((leaf) => (
@@ -552,7 +603,7 @@ function Research() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl">Mathematics lab</h1>
-      <p className="text-sm text-ink-muted">These controls ask the host research handler. That handler does not open an election directory. A number on this page is the handler&apos;s return value. None of these rows is a formal proof. A lake build checks the abstract model. It does not show that the voting code refines that model.</p>
+      <p className="text-sm text-ink-muted">Advanced research. This is not the election demonstration. A sample can fail, and a failed or negative result stays visible. Riemann research is not a demonstrated improvement to the election encryption. These controls ask the host research handler. That handler does not open an election directory. A number on this page is the handler&apos;s return value. None of these rows is a formal proof. A lake build checks the abstract model. It does not show that the voting code refines that model.</p>
       {parameters && (
         <section className="space-y-1 rounded border border-line p-3">
           <h2 className="text-base">Parameter inspector</h2>
@@ -623,6 +674,7 @@ function System() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl">System</h1>
+      <p className="text-sm text-ink-muted">The public process does not hold the registrar token, the casting token, or the coordinator key. An administrator of this machine can still read the files. Separate processes on one computer are a shared-host trust boundary.</p>
       <pre className="whitespace-pre-wrap rounded border border-line bg-surface-2 p-3 text-xs text-ink-muted">{health}</pre>
     </div>
   );

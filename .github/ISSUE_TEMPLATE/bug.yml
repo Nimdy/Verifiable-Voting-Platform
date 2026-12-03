@@ -1,0 +1,10 @@
+name: Bug
+description: A defect in the demonstration, the verifier, or a public claim
+title: "[bug] "
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: Steps, what you saw, and what you expected. Do not include tokens or keys.
+    validations:
+      required: true

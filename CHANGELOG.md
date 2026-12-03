@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — public presentation
+
+No tag and no publication. Product implementation `43e04120f946714a1e5eda0d5d9710163ab13a19` remains the voting behavior. This entry changes the public presentation and the public documents.
+
+### Added
+
+- A public shell under ZeroBandwidth Verifiable Governance, with a guided synthetic election and the existing workspaces kept available.
+- Research, paper, adversary, and system labeled as advanced.
+- Getting-started, user, and demonstration guides. The historical scoreboard in `docs/STATUS.md` was not rewritten.
+
+### Unchanged
+
+- Browser encryption for society, hierarchical, Borda, and polling-place ballots.
+- Governance ballots remain public and TypeScript-signed.
+- Instant-runoff remains out of the host.
+- `softwareIndependent` false. Government elections not supported. Shared-host trust boundary.
+
 ## 0.1.0 — 2026-12-01
 
 Untagged local engineering baseline. No git tag and no published release. Not an external audit and not for consequential elections.

@@ -1,0 +1,9 @@
+name: Question
+description: How to run or read the demonstration
+title: "[question] "
+body:
+  - type: textarea
+    attributes:
+      label: Question
+    validations:
+      required: true

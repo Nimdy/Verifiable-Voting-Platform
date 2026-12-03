@@ -3,6 +3,17 @@
 This is a voting system. Integrity and ballot secrecy are the product. We treat
 security reports with the seriousness that implies.
 
+The qualified demonstration host reports `trustBoundary: shared-host`. Separate
+processes on one machine are not independent trust boundaries. An administrator
+of that machine can read the files. The public process does not hold the
+registrar token, the casting token, or the coordinator key. That split is not
+a defense against the person who administers the computer.
+
+Digital ballots are not software-independent. This system is not for binding
+government elections. Do not file a report whose only claim is that those
+limits exist. Do file a report if the software claims otherwise, or if a
+secret ballot leaves the browser in the clear.
+
 ## Reporting a vulnerability
 
 **Do not open a public issue for security problems.** This includes cryptographic
