@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { ed25519 } from '@noble/curves/ed25519';
+import { secp256k1 } from '@noble/curves/secp256k1';
 import { issueCredential } from '../../../reference/src/credentials.ts';
 import { encryptSelection } from '../../../reference/src/election.ts';
 import { encryptRanking, rankedSigningBytes } from '../../../reference/src/ranked.ts';
@@ -20,6 +21,7 @@ import { bravoBallotPolling, makeManifest, representativeSample, toArloManifestC
 import { acceptedButOmitted, consistencyProof, merkleHash, verifyConsistency, verifyInclusion, inclusionProof, conflictingHistory, signWitness, verifyWitnessRecord, DurableBoard } from './board.ts';
 import { assertTransition } from './lifecycle.ts';
 import { ballotIdOf, ElectionHost, type CastBodyIn } from './service.ts';
+import { GovernanceBook, LAB_DOMAIN, LocalSettlement, referenceEtherMail, signVote, snapshotId, verifyVote, votingPower, type Balance } from './governance-eip712.ts';
 import { signerPid, signerPort, stopSigner } from './remote-signer.ts';
 import { registrarPid, registrarPort, stopRegistrar } from './remote-registrar.ts';
 import { castingPid, castingPort, stopCasting } from './remote-casting.ts';
@@ -479,6 +481,32 @@ check('paper disagrees with a flipped digital report and BRAVO does not confirm'
   assert.ok(csv.startsWith('Container,Tabulator,Batch Name,Number of Ballots'));
 });
 
+check('SHANGRLA ALPHA confirms an honest plurality sample and escalates a contradiction', () => {
+  const auditPy = path.resolve(import.meta.dirname, '../../../verifier/rla/shangrla_audit.py');
+  const run = (body: unknown) => spawnSync(py, [auditPy], { input: JSON.stringify(body), encoding: 'utf8' });
+  const parse = (result: ReturnType<typeof run>) => {
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    return JSON.parse(result.stdout) as { tool: string; test: string; confirmed: boolean; escalated: boolean; softwareIndependent: boolean; comparisonAudit: boolean; pValue: number };
+  };
+  const base = { method: 'plurality', reportedWinner: 0, reportedLoser: 1, alpha: 0.05, seed: 20261202 };
+  const honest = parse(run({ ...base, paper: [...Array(30).fill(0), ...Array(10).fill(1)] }));
+  assert.equal(honest.tool, 'shangrla');
+  assert.equal(honest.test, 'alpha_mart');
+  assert.equal(honest.confirmed, true, String(honest.pValue));
+  assert.equal(honest.escalated, false);
+  assert.equal(honest.softwareIndependent, false);
+  assert.equal(honest.comparisonAudit, false);
+  const contra = parse(run({ ...base, paper: [...Array(10).fill(0), ...Array(30).fill(1)] }));
+  assert.equal(contra.confirmed, false, String(contra.pValue));
+  assert.equal(contra.escalated, true);
+  const under = parse(run({ ...base, paper: Array(40).fill(-1) }));
+  assert.equal(under.confirmed, false, String(under.pValue));
+  assert.equal(under.softwareIndependent, false);
+  const borda = run({ ...base, method: 'borda', paper: [0, 1, 2] });
+  assert.equal(borda.status, 2);
+  assert.match(borda.stdout, /refused/);
+});
+
 check('conflicting signed roots are detected', () => {
   const a = host.signedRootsForTest(election.id, '2026-01-01T00:00:00.000Z');
   const b = { ...a, root: '11'.repeat(32) };
@@ -501,6 +529,93 @@ check('governance vote is public and a second vote is rejected', () => {
   const g = host.tallyGovernance(gov.id);
   assert.deepEqual(g.results, [0, 1]);
   assert.equal(g.secretBallot, false);
+});
+
+check('EIP-712 votes bind the domain, the snapshot, and the nonce, and a signature is not settlement', () => {
+  const mail = referenceEtherMail();
+  assert.equal(mail.digest, 'be609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2');
+  const balances: Balance[] = [
+    { address: '0x0000000000000000000000000000000000000000', balance: 0n },
+  ];
+  const memberKey = secp256k1.utils.randomSecretKey();
+  const memberPub = secp256k1.getPublicKey(memberKey, false);
+  const member = signVote(memberKey, {
+    proposalId: '11'.repeat(32),
+    choice: 0,
+    voter: '0x' + '00'.repeat(20),
+    power: 0n,
+    snapshot: 0n,
+    nonce: 0n,
+  }).address;
+  balances.push({ address: member, balance: 100n });
+  const outsiderKey = secp256k1.utils.randomSecretKey();
+  const outsider = signVote(outsiderKey, {
+    proposalId: '11'.repeat(32),
+    choice: 0,
+    voter: '0x' + '00'.repeat(20),
+    power: 0n,
+    snapshot: 0n,
+    nonce: 0n,
+  }).address;
+  const proposal = '22'.repeat(32);
+  const snap = snapshotId(balances);
+  const book = new GovernanceBook(balances, 'quadratic', [member]);
+  const vote = { proposalId: proposal, choice: 1, voter: member, power: 10n, snapshot: snap, nonce: 1n };
+  const signed = signVote(memberKey, vote);
+  assert.equal(signed.address, member);
+  assert.equal(verifyVote(vote, signed.signature, signed.publicKey), true);
+  assert.equal(votingPower('allowlist', member, balances, [member]), 1n);
+  assert.equal(votingPower('token', member, balances), 100n);
+  assert.equal(votingPower('quadratic', member, balances), 10n);
+  assert.equal(votingPower('quadratic', outsider, balances), 0n);
+  book.cast(vote, signed.signature, signed.publicKey);
+  assert.throws(() => book.cast(vote, signed.signature, signed.publicKey), /replayed nonce/);
+  const otherDomain = { ...LAB_DOMAIN, chainId: 1n };
+  const foreign = signVote(memberKey, { ...vote, nonce: 2n }, otherDomain);
+  assert.equal(verifyVote({ ...vote, nonce: 2n }, foreign.signature, foreign.publicKey), false);
+  assert.throws(() => book.cast({ ...vote, nonce: 2n }, foreign.signature, foreign.publicKey), /typed data rejected/);
+  const moved = snapshotId(balances.map((row) => row.address === member ? { ...row, balance: 101n } : row));
+  assert.notEqual(moved, snap);
+  const stale = signVote(memberKey, { ...vote, nonce: 3n, snapshot: moved });
+  assert.throws(() => book.cast({ ...vote, nonce: 3n, snapshot: moved }, stale.signature, stale.publicKey), /snapshot does not match/);
+  const inflated = signVote(memberKey, { ...vote, nonce: 4n, power: 11n });
+  assert.throws(() => book.cast({ ...vote, nonce: 4n, power: 11n }, inflated.signature, inflated.publicKey), /voting power does not match the snapshot/);
+  const outsiderVote = { proposalId: proposal, choice: 0, voter: outsider, power: 1n, snapshot: snap, nonce: 1n };
+  const outsiderSigned = signVote(outsiderKey, outsiderVote);
+  assert.throws(() => book.cast(outsiderVote, outsiderSigned.signature, outsiderSigned.publicKey), /voting power does not match the snapshot/);
+  const flipped = hexToBytes(signed.signature);
+  flipped[0] ^= 1;
+  assert.equal(verifyVote(vote, bytesToHex(flipped), signed.publicKey), false);
+  for (let i = 0; i < 16; i += 1) {
+    const secret = secp256k1.utils.randomSecretKey();
+    const address = signVote(secret, { ...vote, voter: member, nonce: BigInt(i) }).address;
+    const row = { ...vote, voter: address, nonce: 7n, power: 0n, snapshot: snapshotId([{ address, balance: 0n }]) };
+    const sample = signVote(secret, row);
+    assert.equal(verifyVote(row, sample.signature, sample.publicKey), true);
+    const broken = hexToBytes(sample.signature);
+    broken[31] ^= 0xff;
+    assert.equal(verifyVote(row, bytesToHex(broken), sample.publicKey), false);
+  }
+  const clock = { now: 0n };
+  const settlement = new LocalSettlement(clock);
+  assert.throws(() => settlement.propose(proposal, { Save: 1n, Spend: 1n }, 10n), /unique winner required/);
+  const proposed = settlement.propose(proposal, { Save: 2n, Spend: 1n }, 10n);
+  assert.equal(proposed.winner, 'Save');
+  assert.throws(() => settlement.dispute(proposal, '   '), /dispute needs a reason/);
+  settlement.dispute(proposal, 'paper record disagrees');
+  clock.now = 10n;
+  assert.throws(() => settlement.execute(proposal, { Save: 2n, Spend: 1n }), /settlement is disputed/);
+  assert.throws(() => settlement.dispute(proposal, 'late'), /dispute window has closed/);
+  const second = '33'.repeat(32);
+  settlement.propose(second, { Save: 2n, Spend: 1n }, 10n);
+  clock.now = 9n;
+  assert.throws(() => settlement.execute(second, { Save: 2n, Spend: 1n }), /settlement window is open/);
+  clock.now = 10n;
+  assert.throws(() => settlement.execute(second, { Save: 3n, Spend: 1n }), /tally hash does not match/);
+  assert.deepEqual(settlement.execute(second, { Save: 2n, Spend: 1n }), { winner: 'Save' });
+  assert.throws(() => settlement.execute(second, { Save: 2n, Spend: 1n }), /settlement already executed/);
+  assert.throws(() => settlement.settleFromSignatureOnly(), /a signed vote is not settlement authorization/);
+  assert.equal(memberPub.length, 65);
 });
 
 const outsideKey = coordinatorKey();

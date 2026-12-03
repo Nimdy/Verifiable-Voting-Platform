@@ -347,7 +347,7 @@
       "milestone": "M4",
       "baselineStatus": "verified",
       "workingTreeStatus": "implemented",
-      "evidence": "Illustrative BRAVO only. Arlo was not installed or run."
+      "evidence": "2026-12-02: verifier/rla/shangrla_audit.py called SHANGRLA NonnegMean.alpha_mart from commit efd329380937f20e9c4bde8abed00abbd873007d. Host npm test confirmed a 30/10 plurality sample, escalated a 10/30 sample and 40 undervotes, and refused Borda. softwareIndependent and comparisonAudit were false. The numpy seed is not a public draw. Arlo was not run. Illustrative BRAVO still refuses a flipped paper count."
     },
     {
       "number": 44,
@@ -362,16 +362,16 @@
       "title": "Implement gasless EIP-712 signed-vote VoteTransport (governance profile)",
       "milestone": "M5",
       "baselineStatus": "not-started",
-      "workingTreeStatus": "not-started",
-      "evidence": "Governance transport is ed25519 over vvp-gov-v1, not EIP-712. No real funds."
+      "workingTreeStatus": "implemented",
+      "evidence": "2026-12-02: packages/host/src/governance-eip712.ts matches the EIP-712 Ether Mail digest be609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2. Lab domain VVP Governance / 1 / chainId 31337 / verifying contract 0x0000000000000000000000000000000000000712. Host npm test checked domain binding, nonce replay, snapshot changes, allowlist token and quadratic power, and 16 mutated signatures. No relay, no chain, and no gas. Election governance cast remains ed25519 over vvp-gov-v1."
     },
     {
       "number": 46,
       "title": "Implement pluggable voting-power strategies at a frozen snapshot",
       "milestone": "M5",
       "baselineStatus": "not-started",
-      "workingTreeStatus": "not-started",
-      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+      "workingTreeStatus": "implemented",
+      "evidence": "2026-12-02: the EIP-712 lab binds allowlist power 1, token power equal to the frozen balance, and quadratic power equal to the integer square root. The snapshot id is keccak256 of the sorted address:balance lines. A changed balance and an inflated power were rejected by host npm test. This is not an on-chain token snapshot."
     },
     {
       "number": 47,
@@ -379,7 +379,7 @@
       "milestone": "M5",
       "baselineStatus": "not-started",
       "workingTreeStatus": "not-started",
-      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+      "evidence": "2026-12-02: LocalSettlement is a logical-time adapter. It refuses a tie, a dispute without a reason, a dispute after windowEnd, execute while the window is open, execute after a dispute, and execute when the tally hash changes. settleFromSignatureOnly throws. oSnap and Safe were not installed. No chain and no funds. This is not trustless settlement."
     },
     {
       "number": 48,
@@ -387,7 +387,7 @@
       "milestone": "M5",
       "baselineStatus": "not-started",
       "workingTreeStatus": "not-started",
-      "evidence": "Unchanged from the 783bf078 baseline. See completion-matrix.json."
+      "evidence": "2026-12-02: the local adapter executed one unique-winner proposal after its window on a disposable clock. That execution is not a DAO, not gasless relay, and not trustless. A signed vote is not settlement authorization."
     },
     {
       "number": 49,
@@ -491,7 +491,7 @@
       "milestone": "M4",
       "baselineStatus": "implemented",
       "workingTreeStatus": "implemented",
-      "evidence": "Arlo CSV header is produced. Arlo itself was not run."
+      "evidence": "2026-12-02: host npm test still emits the Arlo CSV header and also runs verifier/rla/shangrla_audit.py. Honest plurality confirmed. A contradictory sample and an all-undervote sample escalated. Borda was refused. Arlo itself was not run. softwareIndependent stayed false."
     },
     {
       "number": 67,

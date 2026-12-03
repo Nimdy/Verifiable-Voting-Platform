@@ -1,0 +1,3 @@
+# External audit tool. Do not vendor the SHANGRLA tree. The library is AGPL-3.0.
+# Pin is the commit installed in the local verifier environment on 2026-12-02.
+shangrla @ git+https://github.com/pbstark/SHANGRLA.git@efd329380937f20e9c4bde8abed00abbd873007d

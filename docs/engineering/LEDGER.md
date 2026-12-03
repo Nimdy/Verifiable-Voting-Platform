@@ -223,6 +223,18 @@ The same script with `VVP_ORIGIN=http://127.0.0.1:8820` printed `browser journey
 
 An inclusion proof shows one leaf of one root. It does not show that the log is complete. `acceptedButOmitted` needs the acceptance and a leaf list the verifier already holds. Truncation against a witnessed checkpoint needs that witness and the earlier root. A signer who will sign a shortened log is not that witness. `verifySignedRoot` checks the signature math, not which election owns the key. Cross-election substitution fails when the verifier also checks `signer_pub` and the payload bytes. These checks do not create a global completeness guarantee.
 
+## 2026-12-02 — EIP-712 lab, SHANGRLA sample, and research-gate boundary
+
+`packages/host` `npm test` printed `ok SHANGRLA ALPHA confirms an honest plurality sample and escalates a contradiction`, `ok EIP-712 votes bind the domain, the snapshot, and the nonce, and a signature is not settlement`, `host qualification passed`, and `http rehearsal passed`. The log is `/tmp/vvp-npm-test5.log` and its last line is `EXIT:0`. The Ether Mail digest matched `be609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2`. Allowlist, token, and quadratic power were checked. A chain-id 1 signature was rejected on the lab domain. A repeated nonce was rejected. A changed balance was rejected. A non-member could not sign power 1. Sixteen fresh keys verified, and a mutated byte failed each time. A tie was not proposed. A dispute before the window blocked execute. Execute during the window was refused. A changed tally hash was refused. `settleFromSignatureOnly` threw `a signed vote is not settlement authorization`. No chain was contacted and no funds moved. The public governance cast is still ed25519 over `vvp-gov-v1`.
+
+SHANGRLA 0.1.0 was installed from commit `efd329380937f20e9c4bde8abed00abbd873007d` into `verifier/.venv`. The source tree was not copied into the repo. A 30/10 plurality sample confirmed. A 10/30 sample and 40 undervotes escalated with p-value 1. Borda returned status 2 and `refused`. `softwareIndependent` and `comparisonAudit` were both false. Arlo was not run. The numpy seed is not a public ceremony.
+
+`packages/research` `npm test` first exited 1 because `research-http.ts` imports `measureCheckpoint`. That import is the research sample. The test now skips only that file and still rejects the adapter in `service.ts`, the rest of `packages/host`, and `reference`. The rerun printed `EXIT:0`. `apps/platform` `npm test` printed 4 passed, and `npm run typecheck` printed `TYPE_EXIT:0`. `npm run test:formal` printed `formal qualification passed` with `refinesImplementation: false`, `sorryAx: false`, and `userCommandAccepted: false`. oSnap was not installed.
+
+Chromium through `apps/platform/qualify/browser-election.mjs` against `http://127.0.0.1:5174` printed `browser journey passed` again. Desktop plurality was `da1d432083b2ba37`, the two-contest ballot `7b92edb5c58987fb`, and Borda `b15e2a15b3d7aaed`. Mobile plurality was `e701ce87a7859a68`. The dev servers on 5174 and 8787–8790 were already running. This pass did not rebuild the container image.
+
+`packages/host` `npm run test:split` printed `split rehearsal passed` on ports `18787` through `18790`. `cargo test --manifest-path crates/vvp-crypto/Cargo.toml` printed `15 passed` and `EXIT:0`.
+
 ## Servers left running
 
 - Public: `http://127.0.0.1:8787`. Registrar: `8788`. Cast: `8789`. Coordinator: `8790`. Data directory `/tmp/vvp-demo`. The public process was restarted onto this slice, so it serves the theorem catalog, the invalid-fixture experiment, and the primality sample.

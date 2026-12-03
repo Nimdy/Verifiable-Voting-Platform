@@ -2,7 +2,7 @@
 
 This is the path that was actually run on this machine on 2026-12-01. It is a self-host for research and low-stakes association ballots. It is not software-independent, and it is not for binding government elections.
 
-Digital-only verification can succeed while a paper sample disagrees. That is expected. The paper record, when you have one, is the software-independence anchor. This host's BRAVO comparison is illustrative. VotingWorks Arlo was not executed here.
+Digital-only verification can succeed while a paper sample disagrees. That is expected. The paper record, when you have one, is the software-independence anchor. This host's BRAVO comparison is illustrative. VotingWorks Arlo was not executed here. On 2026-12-02 the host qualification also ran a SHANGRLA ALPHA sample. That sample is not Arlo, and `softwareIndependent` stays false. The later section records the commands.
 
 ## Requirements that were present
 
@@ -77,6 +77,28 @@ Governance elections are a different profile. The choice is public and the voter
 Stop the host and start it again with the same `VVP_DATA`. The qualification reopens the SQLite board and checks that the Merkle root is unchanged. Publishing freezes the board. The only legal phase walk is draft, registration, opening, casting, closed, tallying, published.
 
 `GET /api/adversary/scenarios` and `POST /api/adversary/run` build a synthetic transcript in memory. They do not open an election directory. The suite is not a formal proof and it does not claim coercion resistance. `GET /api/research/atlas`, `GET /api/research/zeros`, `GET /api/research/formal`, and `POST /api/research/experiments` run the research modules. They do not open an election directory. A request that sets `accessesLiveElection` is refused. The Mathematics lab page displays those responses. A zeta magnitude from that page is the handler's series evaluation. It is not a proof of the Riemann hypothesis. The Miller–Bach sample does not prove GRH. The checkpoint sample is not part of voting and does not make ballots quantum-resistant. `GET /api/elections/:id/inclusion/:hash` looks up a signed acceptance the voter already holds. Before close the hash is not in the public log. After close the response includes the ciphertext payload and an inclusion proof for the board root. The payload does not reveal the choice. `GET /api/research/parameters` reads the public ristretto255 parameters from the reference group module, including the Pedersen H point that module checks at import. It does not make those transcripts ElectionGuard-compatible. `GET /api/research/formal` reads theorem names from `formal/VvpFoundations` and does not run `lake`. `POST /api/research/experiments` with `lean-foundations` runs `~/.elan/bin/lake build` in that directory. A successful build checks the abstract model. It does not show that the TypeScript, Rust, or PostgreSQL code refines the model.
+
+## 2026-12-02 — compose, paper sample, and recovery
+
+Ordinary voting does not need Lean, a GPU, or the research worker.
+
+`packages/host` `npm run test:docker` qualified `docker-compose.yml` as project `vvp-opsqual`. `npm run test:hardened` qualified `docker-compose.hardened.yml` as project `vvp-hardened` on `127.0.0.1:8801` through `8805`. Postgres in that profile uses SCRAM. A missing password and a wrong password failed. The reader role could not create a schema. Stopping the board container, and later the witness container, left the other role containers running. `trustBoundary` stayed `shared-host`. The same kernel and the Docker administrator can read every mount.
+
+The browser bundle is produced with `npm run build --prefix apps/platform`. `packages/host/src/edge-main.ts` can serve that `dist` on loopback and proxy to the public, registrar, cast, and coordinator roles. It must not receive a bearer or a database URL. Docker Desktop on this workstation refused the edge service's bind mounts, so the demonstrated edge was a host process. The hardened image does not contain the bundle.
+
+`docker compose -f docker-compose.research.yml --profile research` starts the optional research process. It has no database URL and it refuses a cast. Leave it stopped for an ordinary election.
+
+The SHANGRLA sample is optional for voting and required by the current host qualification:
+
+```bash
+verifier/.venv/bin/pip install -r verifier/rla/requirements.txt
+```
+
+The pin is commit `efd329380937f20e9c4bde8abed00abbd873007d`. The library is AGPL-3.0 and is not copied into this repository. `verifier/rla/shangrla_audit.py` reads a JSON sample on stdin. A fixed numpy seed is not a public random draw.
+
+The EIP-712 lab in `packages/host/src/governance-eip712.ts` does not replace the election's ed25519 `vvp-gov-v1` signature. It does not send a transaction.
+
+SQLite recovery is the same `VVP_DATA` directory. Stop the signer, the registrar, and the cast process before copying or deleting an election directory. A copy tallies when `trustees-public.json` still points at `trustees/<n>` inside that copy. Postgres recovery is a schema dump and restore. The qualified dump contained the checkpoint and did not contain `signer.key`. Do not publish the dump, the data directory, or the key files. One-service recovery on the hardened profile is a restart of that container. It is not a full application restart, and it is not survival of a lost disk.
 
 ## What this document does not authorize
 

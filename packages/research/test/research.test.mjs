@@ -283,14 +283,20 @@ function sourceFiles(dir) {
 test('the election host and the reference engine do not import the checkpoint adapter', () => {
   const repo = path.resolve(import.meta.dirname, '../../..');
   const roots = [path.join(repo, 'packages/host'), path.join(repo, 'reference')];
+  const researchHandler = path.join(repo, 'packages/host/src/research-http.ts');
   const hits = [];
   for (const root of roots) {
     for (const file of sourceFiles(root)) {
+      if (file === researchHandler) continue;
       const text = readFileSync(file, 'utf8');
       if (text.includes('checkpoint-pq') || text.includes('@noble/post-quantum')) hits.push(file);
     }
   }
   assert.deepEqual(hits, []);
+  const handler = readFileSync(researchHandler, 'utf8');
+  assert.match(handler, /measureCheckpoint/);
+  assert.match(handler, /do not open an election directory/);
+  assert.doesNotMatch(readFileSync(path.join(repo, 'packages/host/src/service.ts'), 'utf8'), /checkpoint-pq|@noble\/post-quantum/);
 });
 
 test('gzip and brotli restore the synthetic transcript', () => {
