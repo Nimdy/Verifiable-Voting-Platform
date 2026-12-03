@@ -1,6 +1,6 @@
 # Voting platform product qualification
 
-Date: 2026-12-03. Baseline: `a441427433ef83c8bbff6c3adc6e8711fafe025c`. The acceptance commit is the commit that adds this file. Confirm it with `git rev-parse HEAD` after that commit. A later commit may record the hash. This file cannot contain its own hash.
+Date: 2026-12-03. Baseline: `a441427433ef83c8bbff6c3adc6e8711fafe025c`. Product acceptance is `43e04120f946714a1e5eda0d5d9710163ab13a19`. The commit that records this hash is its child. This file cannot contain that child's hash.
 
 The machine-readable inventory is `evidence/acceptance/matrix.json`.
 
