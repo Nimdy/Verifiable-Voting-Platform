@@ -70,7 +70,7 @@ Build the Rust module before expecting society, hierarchical, Borda, or polling-
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | What the cryptography does and does not resist |
 | [docs/CRYPTO_SPEC.md](docs/CRYPTO_SPEC.md) | The constructions |
 | [docs/STATUS.md](docs/STATUS.md) | Historical scoreboard. It is not rewritten when the public pages change |
-| [docs/LICENSING.md](docs/LICENSING.md) | Prepared Apache-2.0 text. Not applied |
+| [docs/LICENSING.md](docs/LICENSING.md) | Apache-2.0. Copyright 2026 SoloNerds LLC |
 | [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependency attribution |
 | [evidence/acceptance/QUALIFICATION.md](evidence/acceptance/QUALIFICATION.md) | What was qualified, and what was not |
 
@@ -82,4 +82,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports follow [SECURITY.md](SE
 
 ## License
 
-There is no applied `LICENSE` file. Packages stay private or `UNLICENSED`. Apache-2.0 text is prepared in `release/pending-apache-2.0/` and is not applied. After the owner applies it, the public description is an open-source research preview for independently verifiable voting, not a certified voting system. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Apache License, Version 2.0. Copyright 2026 SoloNerds LLC. See [LICENSE](LICENSE) and [NOTICE](NOTICE). npm packages stay private. The Rust crates are Apache-2.0 and are not published to a crate registry. This is an open-source research preview for independently verifiable voting, not a certified voting system. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

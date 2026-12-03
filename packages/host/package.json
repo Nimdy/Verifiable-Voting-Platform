@@ -1,6 +1,7 @@
 {
   "name": "@vvp/host",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "version": "0.1.0",
   "description": "Local election host: phase kernel, durable bulletin board, role-separated stores. Not a certification. Not for binding government elections.",

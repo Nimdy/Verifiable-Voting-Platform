@@ -3,7 +3,7 @@ name = "vvp-crypto"
 version = "0.1.0"
 edition = "2021"
 description = "Production-track ristretto255 exponential ElGamal core for the VVP reference profile vvp-ristretto-1. Not an ElectionGuard finite-field implementation."
-license = "UNLICENSED"
+license = "Apache-2.0"
 publish = false
 
 [lib]

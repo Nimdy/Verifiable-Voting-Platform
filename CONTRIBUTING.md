@@ -1,6 +1,8 @@
 # Contributing
 
-Apache-2.0 text is prepared and is not applied. The copyright holder has not confirmed the notice. Do not send a pull request under an assumed grant, and do not send one to the published GitHub history until the owner applies the license and asks for contributions.
+This repository is a public research preview under the Apache License, Version 2.0. Copyright 2026 SoloNerds LLC. The NOTICE is attribution and does not prohibit a field of use. npm packages stay private. The Rust crates are Apache-2.0 and are not published to a crate registry.
+
+Pull requests are welcome at [Nimdy/Verifiable-Voting-Platform](https://github.com/Nimdy/Verifiable-Voting-Platform). Do not send a change that weakens a documented limit or that includes a secret.
 
 Useful work is a precise bug report, a failing test, or a sentence on the public pages that is easier to understand without weakening a limit.
 

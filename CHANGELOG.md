@@ -2,7 +2,7 @@
 
 ## Unreleased — research-preview candidate
 
-No tag and no publication. Apache-2.0 is prepared in `release/pending-apache-2.0/` and is not applied. The copyright line is not confirmed. Compose passwords come from the environment. `scripts/public-demo.sh` starts a fresh loopback demonstration and refuses a public, registrar, casting, or coordinator port that is already in use.
+Apache-2.0 is applied. Copyright 2026 SoloNerds LLC. No tag. Compose passwords come from the environment. `scripts/public-demo.sh` starts a fresh loopback demonstration and refuses a public, registrar, casting, or coordinator port that is already in use. The operational demonstration directory is not part of this publication.
 
 `zod` is 4.6.7, which is the patched release for the oversized-collection memory advisory. Vitest is 4.1.12, which removes the unmaintained 3.x line and its Tinypool dependency. The dev server still binds to loopback.
 

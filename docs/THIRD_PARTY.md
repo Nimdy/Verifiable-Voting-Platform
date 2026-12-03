@@ -12,7 +12,7 @@ Direct dependencies and the licenses declared by those projects. Transitive pack
 | `curve25519-dalek` 4.1.3 | BSD-3-Clause |
 | `sha2` 0.10, `serde`, `serde_json`, `hex` | MIT OR Apache-2.0 |
 
-The first-party crates `vvp-crypto` and `vvp-crypto-wasm` are `UNLICENSED` until the owner applies `release/pending-apache-2.0/`.
+The first-party crates `vvp-crypto` and `vvp-crypto-wasm` are Apache-2.0 and `publish = false`. Copyright 2026 SoloNerds LLC.
 
 The platform page requests Source Sans 3 and Source Serif 4 from Google Fonts at runtime. Those font files are not copied into this repository. Adobe publishes both families under the SIL Open Font License.
 

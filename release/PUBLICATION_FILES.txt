@@ -1,6 +1,6 @@
 # Candidate tree intended for public distribution.
 # A clone also contains Git history. That history was scanned and was not rewritten.
-# Apache-2.0 text in release/pending-apache-2.0/ is prepared and not applied.
+# Apache-2.0 is applied. Copyright 2026 SoloNerds LLC. LICENSE is the unmodified Apache text.
 # Not in this tree: operational databases, dumps, the observer bundle, private signing keys, trustee shares, bearer tokens, filled environment files, and ZeroBandwidth Studio.
 # This file cannot name the commit that adds it.
 .dockerignore
@@ -19,6 +19,8 @@
 CHANGELOG.md
 CONTRIBUTING.md
 Dockerfile
+LICENSE
+NOTICE
 README.md
 SECURITY.md
 apps/platform/README.md
