@@ -1,0 +1,11 @@
+ZeroBandwidth Verifiable Governance
+Verifiable Voting Platform
+Copyright 2026 ZeroBandwidth
+
+This NOTICE is attribution. It does not add a condition to the Apache License, Version 2.0, and it does not prohibit a field of use.
+
+Git history records the author as Zerobandwidth and ZeroBandwidth. Confirm this copyright line before applying the license.
+
+Third-party software is listed in docs/THIRD_PARTY.md. Keep those notices when a distribution includes those packages.
+
+What this research preview does not establish is written in SECURITY.md, docs/SCOPE.md, and docs/THREAT_MODEL.md. Those statements are product limits, not license terms. In particular, the Apache License does not itself forbid or permit a government election. The project's own statement is that this system is not for binding government elections.

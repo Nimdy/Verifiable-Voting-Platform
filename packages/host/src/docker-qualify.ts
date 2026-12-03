@@ -1,10 +1,11 @@
 // Fresh compose project on loopback. Postgres is the board. The image binds
 // 0.0.0.0 inside the container. This file publishes 127.0.0.1 only. One
 // container user on one kernel is a shared host, not a separate machine and
-// not a pilot. The lab password is the compose file value.
+// not a pilot. The lab password is generated into a mode 0600 env file.
 
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { issueCredential, sign } from '../../../reference/src/credentials.ts';
@@ -15,6 +16,7 @@ import { pointFromHex, pointToHex } from '../../../reference/src/group.ts';
 const docker = '/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const composeFile = path.join(repo, 'docker-compose.yml');
+const envFile = '/tmp/vvp-opsqual.env';
 const py = path.join(repo, 'verifier/.venv/bin/python');
 const verifier = path.join(repo, 'verifier/vvp-verify-py/vvp_verify.py');
 const publicPort = 8791;
@@ -23,7 +25,7 @@ const castPort = 8793;
 const coordinatorPort = 8794;
 
 function compose(args: string[], input?: string): { status: number; stdout: string; stderr: string } {
-  const result = spawnSync(docker, ['compose', '-p', 'vvp-opsqual', '-f', composeFile, ...args], {
+  const result = spawnSync(docker, ['compose', '--env-file', envFile, '-p', 'vvp-opsqual', '-f', composeFile, ...args], {
     encoding: 'utf8',
     cwd: repo,
     input,
@@ -97,6 +99,8 @@ async function main(): Promise<void> {
     if ((listening.stdout ?? '').includes(`:${port} `)) throw new Error(`port ${port} is already in use`);
   }
 
+  writeFileSync(envFile, `POSTGRES_PASSWORD=${randomBytes(18).toString('hex')}\n`, { mode: 0o600 });
+  chmodSync(envFile, 0o600);
   compose(['down', '-v', '--remove-orphans']);
   must(['build']);
   must(['up', '-d']);

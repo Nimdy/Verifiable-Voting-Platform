@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -37,7 +38,9 @@ import { signerPid } from './remote-signer.ts';
 import { ensureWitness, stopWitness, witnessCheckpoint, witnessLog } from './remote-witness.ts';
 
 const docker = '/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe';
-const writerUrl = 'postgres://vvp_writer:disposable-writer@127.0.0.1:5433/vvp_ops';
+const writerPassword = randomBytes(18).toString('hex');
+const readerPassword = randomBytes(18).toString('hex');
+const writerUrl = `postgres://vvp_writer:${writerPassword}@127.0.0.1:5433/vvp_ops`;
 const dir = mkdtempSync(path.join(tmpdir(), 'vvp-pg-election-'));
 let failed = 0;
 
@@ -105,7 +108,11 @@ const admin = new pg.Client({ host: '127.0.0.1', port: 5433, user: 'postgres', d
 await admin.connect();
 for (const role of ['vvp_writer', 'vvp_reader']) {
   const existing = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
-  if (existing.rowCount === 0) await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD 'disposable-${role.slice(4)}'`);
+  if (existing.rowCount === 0) {
+    const rolePassword = role === 'vvp_writer' ? writerPassword : readerPassword;
+    const formatted = await admin.query<{ role: string }>("SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', $1::text, $2::text) AS role", [role, rolePassword]);
+    await admin.query(formatted.rows[0].role);
+  }
 }
 await admin.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'vvp_ops' AND pid <> pg_backend_pid()`);
 await admin.query('DROP DATABASE IF EXISTS vvp_ops');

@@ -4,6 +4,7 @@ Do not deploy this against a directory that already holds a real group's credent
 
 ## Safe local shape
 
+- `./scripts/public-demo.sh` creates a new `VVP_DATA` directory, binds `127.0.0.1`, and exits if that port is already taken.
 - A new `VVP_DATA` directory per demonstration.
 - The platform UI and the host on loopback.
 - Synthetic contests only.

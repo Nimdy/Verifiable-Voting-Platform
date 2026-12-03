@@ -1,8 +1,8 @@
 // Fresh hardened compose project. Services have distinct users, mounts, and
 // credentials. Postgres rejects a missing or wrong password. Stopping the
 // board does not restart the other services. One kernel and the Docker
-// administrator remain a shared host. Lab passwords are the compose values.
-// Bearer tokens are generated here and are not committed.
+// administrator remain a shared host. Database passwords and bearer tokens
+// are generated here and are not committed.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, writeFileSync } from 'node:fs';
@@ -41,6 +41,9 @@ const tokens = {
   VVP_SIGNER_SERVICE_TOKEN: randomBytes(32).toString('hex'),
   VVP_WITNESS_TOKEN: randomBytes(32).toString('hex'),
   VVP_COORDINATOR_PUB: coordinatorPub,
+  POSTGRES_PASSWORD: randomBytes(18).toString('hex'),
+  VVP_BOARD_DB_PASSWORD: randomBytes(18).toString('hex'),
+  VVP_READER_DB_PASSWORD: randomBytes(18).toString('hex'),
 };
 
 function compose(args: string[], input?: string): { status: number; stdout: string; stderr: string } {
@@ -180,11 +183,11 @@ async function main(): Promise<void> {
     if (localTrust.status === 0) throw new Error('local socket accepted a connection without a password');
     const wrongPassword = compose(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=wrong psql -h 127.0.0.1 -U vvp_board -d vvp -tAc "select 1"']);
     if (wrongPassword.status === 0) throw new Error('wrong database password was accepted');
-    const readerSchema = compose(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=lab-reader-only psql -h 127.0.0.1 -U vvp_reader -d vvp -c "CREATE SCHEMA nope"']);
+    const readerSchema = compose(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$VVP_READER_DB_PASSWORD" psql -h 127.0.0.1 -U vvp_reader -d vvp -c "CREATE SCHEMA nope"']);
     if (readerSchema.status === 0) throw new Error('reader role created a schema');
-    const superuser = must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d vvp -tAc "select 1"']);
+    const superuser = must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U vvp -d vvp -tAc "select 1"']);
     if (!superuser.includes('1')) throw new Error('superuser password was rejected');
-    const schemas = must(['exec', '-T', 'postgres', 'bash', '-lc', "PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d vvp -tAc \"SELECT count(*) FROM information_schema.schemata WHERE schema_name LIKE 'b%'\""]);
+    const schemas = must(['exec', '-T', 'postgres', 'bash', '-lc', "PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U vvp -d vvp -tAc \"SELECT count(*) FROM information_schema.schemata WHERE schema_name LIKE 'b%'\""]);
     if (schemas.trim() !== '0') throw new Error(`fresh database was not empty: ${schemas.trim()}`);
     console.log('step: database credentials');
 
@@ -356,16 +359,16 @@ print('trustee-share-ok')
     const unwitnessed = await api(witnessPort, 'POST', '/witness', { schema: `b${id}`, anchoredAt: anchored, checkpoint: signed }, { authorization: 'Bearer ' + '11'.repeat(32) });
     if (unwitnessed.status !== 401) throw new Error(`bad witness credential returned ${unwitnessed.status}`);
 
-    const dump = must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=vvp pg_dump -h 127.0.0.1 -U vvp -d vvp --no-owner --no-privileges']);
+    const dump = must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h 127.0.0.1 -U vvp -d vvp --no-owner --no-privileges']);
     if (dump.includes(signerKey)) throw new Error('database dump contains the signer secret');
     if (!dump.includes(signed.root)) throw new Error('database dump does not contain the checkpoint root');
-    must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d postgres -c "DROP DATABASE IF EXISTS vvp_restore"']);
-    must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d postgres -c "CREATE DATABASE vvp_restore OWNER vvp"']);
-    const restored = compose(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d vvp_restore -v ON_ERROR_STOP=1'], dump);
+    must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U vvp -d postgres -c "DROP DATABASE IF EXISTS vvp_restore"']);
+    must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U vvp -d postgres -c "CREATE DATABASE vvp_restore OWNER vvp"']);
+    const restored = compose(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U vvp -d vvp_restore -v ON_ERROR_STOP=1'], dump);
     if (restored.status !== 0) throw new Error(`restore failed\n${restored.stderr}`);
-    const restoredSchemas = must(['exec', '-T', 'postgres', 'bash', '-lc', "PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d vvp_restore -tAc \"SELECT count(*) FROM information_schema.schemata WHERE schema_name LIKE 'b%'\""]);
+    const restoredSchemas = must(['exec', '-T', 'postgres', 'bash', '-lc', "PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U vvp -d vvp_restore -tAc \"SELECT count(*) FROM information_schema.schemata WHERE schema_name LIKE 'b%'\""]);
     if (restoredSchemas.trim() === '0') throw new Error('restored database has no election schema');
-    must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD=vvp psql -h 127.0.0.1 -U vvp -d postgres -c "DROP DATABASE vvp_restore"']);
+    must(['exec', '-T', 'postgres', 'bash', '-lc', 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U vvp -d postgres -c "DROP DATABASE vvp_restore"']);
 
     must(['stop', 'board']);
     let hidden = false;

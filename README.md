@@ -8,7 +8,7 @@ Verifiable Voting Platform is the election demonstration in ZeroBandwidth Verifi
 
 It is a reference implementation and a local demonstration. **Digital ballots are not software-independent. This system is not for binding government elections.**
 
-The finance application is a separate repository, Verifiable Fiscal Ledger. A proposed public entry point for both lives locally as `Verifiable-Governance` and is not published.
+The finance application is the separate repository Verifiable Fiscal Ledger. The flagship entry point is Verifiable Governance. This voting repository keeps its current name. The local candidate is ahead of the published history and has not been pushed.
 
 ![Demonstration: create a synthetic election](evidence/acceptance/screenshots/presentation-1440x900-elections.png)
 
@@ -43,18 +43,18 @@ npm install
 npm run dev
 ```
 
-The acceptance application is the platform plus the host. Use an empty data directory for a fresh synthetic demonstration. Do not publish an existing data directory.
+The acceptance application is the platform plus the host. Use a new data directory. The public-demo script refuses `/tmp/vvp-demo`, refuses a port that is already in use, and binds `127.0.0.1` only. The platform dev server proxies `/api` to `127.0.0.1:8787`.
 
 ```bash
 cd packages/host && npm install
 cd ../../apps/platform && npm install
-# terminal 1, from packages/host
-VVP_DATA=./data/public-demo VVP_PORT=8787 npx tsx src/main.ts
-# terminal 2, from apps/platform
+# terminal 1, from the repository root
+./scripts/public-demo.sh
+# terminal 2, from apps/platform, with the dev server pointed at that host
 npm run dev
 ```
 
-Open the Vite URL. The interface encrypts secret ballots before they leave the browser. Credentials stay in `sessionStorage`.
+Open the Vite URL. The interface encrypts secret ballots before they leave the browser. Credentials stay in `sessionStorage`. Do not publish the directory the script created.
 
 Build the Rust module before expecting society, hierarchical, Borda, or polling-place encryption. A missing module fails closed. See [docs/OPERATOR.md](docs/OPERATOR.md).
 
@@ -68,7 +68,8 @@ Build the Rust module before expecting society, hierarchical, Borda, or polling-
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | What the cryptography does and does not resist |
 | [docs/CRYPTO_SPEC.md](docs/CRYPTO_SPEC.md) | The constructions |
 | [docs/STATUS.md](docs/STATUS.md) | Historical scoreboard. It is not rewritten when the public pages change |
-| [docs/LICENSING.md](docs/LICENSING.md) | License recommendation. No license has been selected |
+| [docs/LICENSING.md](docs/LICENSING.md) | Prepared Apache-2.0 text. Not applied |
+| [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependency attribution |
 | [evidence/acceptance/QUALIFICATION.md](evidence/acceptance/QUALIFICATION.md) | What was qualified, and what was not |
 
 `docs/engineering/` is the implementation chronology. Start with the user guide.
@@ -79,4 +80,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports follow [SECURITY.md](SE
 
 ## License
 
-There is no `LICENSE` file. Packages are private or `UNLICENSED`. Do not treat this repository as open source until the owner adds a license.
+There is no applied `LICENSE` file. Packages stay private or `UNLICENSED`. Apache-2.0 text is prepared in `release/pending-apache-2.0/` and is not applied. After the owner applies it, the public description is an open-source research preview for independently verifiable voting, not a certified voting system. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

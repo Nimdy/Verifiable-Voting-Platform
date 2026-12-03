@@ -5,8 +5,8 @@
 #
 # This is still one kernel. The Docker administrator can read every mount.
 # trustBoundary stays shared-host. These are not separate machines, not a
-# pilot, and not a certification. Lab database passwords below are lab values.
-# Bearer tokens are supplied by the qualify env file and are not in this file.
+# pilot, and not a certification. Database passwords and bearer tokens come
+# from the qualify env file. Do not commit them.
 # Ordinary voting does not start Lean, a GPU, or the research profile.
 
 x-image: &image
@@ -33,10 +33,10 @@ services:
       dockerfile: Postgres.Dockerfile
     environment:
       POSTGRES_USER: vvp
-      POSTGRES_PASSWORD: vvp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: vvp
-      VVP_BOARD_DB_PASSWORD: lab-board-only
-      VVP_READER_DB_PASSWORD: lab-reader-only
+      VVP_BOARD_DB_PASSWORD: ${VVP_BOARD_DB_PASSWORD:?set VVP_BOARD_DB_PASSWORD}
+      VVP_READER_DB_PASSWORD: ${VVP_READER_DB_PASSWORD:?set VVP_READER_DB_PASSWORD}
     volumes:
       - pg-data:/var/lib/postgresql/data
     healthcheck:
@@ -53,7 +53,7 @@ services:
       HOME: /tmp
       npm_config_cache: /tmp/npm-cache
       VVP_BOARD_DIR: /var/lib/vvp-board
-      VVP_DATABASE_URL: postgres://vvp_board:lab-board-only@postgres:5432/vvp
+      VVP_DATABASE_URL: postgres://vvp_board:${VVP_BOARD_DB_PASSWORD:?set VVP_BOARD_DB_PASSWORD}@postgres:5432/vvp
       VVP_BIND: 0.0.0.0
       VVP_BOARD_PORT: "8091"
       VVP_BOARD_TOKEN_ADMIN: ${VVP_BOARD_TOKEN_ADMIN}

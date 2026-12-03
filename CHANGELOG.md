@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — research-preview candidate
+
+No tag and no publication. Apache-2.0 is prepared in `release/pending-apache-2.0/` and is not applied. Compose passwords come from the environment. `scripts/public-demo.sh` starts a fresh loopback demonstration and will not attach to a port that is already in use.
+
 ## Unreleased — public presentation
 
 No tag and no publication. Product implementation `43e04120f946714a1e5eda0d5d9710163ab13a19` remains the voting behavior. This entry changes the public presentation and the public documents.
